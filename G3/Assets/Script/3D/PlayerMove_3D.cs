@@ -12,23 +12,33 @@ public class PlayerMove_3D : MonoBehaviour
     [Header("移動系")]
     [SerializeField] bool OnMove = true;
     [SerializeField] float speedBuf = 0.02f;
-    public float moveSpeed = 3f;
-    public float turnSpeed = 100f;
+    [SerializeField] float moveSpeed = 3f;
+    [SerializeField] float turnSpeed = 100f;
     private Rigidbody rb;
     private Transform tf;
 
     [Space]
-    public float boost = 0f;
-    public float speed = 1f;
-    public float maxspeed = 5;
+    [SerializeField] float boost = 0f;
+    [SerializeField] float speed = 1f;
+    [SerializeField] float maxspeed = 5;
 
     [Header("ドリフト系の変数")]
     bool isDriftingInput;
-    public bool isDrifting = false;
+    [SerializeField] bool isDrifting = false;
     [SerializeField] float DriftSpeedDebuf = 0;
     [SerializeField] float DriftSpeedMax= 0;
     [SerializeField] int DriftCount = 0;
     [SerializeField] int DriftCount_Low = 60;
+
+    [Header("重力系")]
+    [SerializeField] GravityController Gravity;
+    [SerializeField] bool IsGravityCTR = false;
+
+    [Header("ジャンプ系コード")]
+    [SerializeField] bool JUMP = true;
+    [SerializeField] int jump_move = 0;
+    [SerializeField] int jump_count = 0;
+    [SerializeField] float jump_y = 0;
 
     [Header("リセット用の変数")]
     public Vector3 InitTrans;
@@ -39,17 +49,13 @@ public class PlayerMove_3D : MonoBehaviour
 
     void Start()
     {
+        Application.targetFrameRate = 60;
         tf = GetComponent<Transform>();
         rb = GetComponent<Rigidbody>();
-        Application.targetFrameRate = 60;
+        IsGravityCTR = false;
     }
 
-    private void Update()
-    {
-
-    }
-
-    void FixedUpdate()
+    void Update()
     {
         if (OnMove) Move();
     }
@@ -78,7 +84,7 @@ public class PlayerMove_3D : MonoBehaviour
                     DriftSpeedMax = maxspeed * 0.2f;
                 }
             }
-            if(isDrifting)DriftCount++;
+            if (isDrifting) DriftCount++;
             if (DriftSpeedDebuf < DriftSpeedMax)
                 DriftSpeedDebuf += speedBuf;
             if (DriftSpeedDebuf > DriftSpeedMax)
@@ -86,7 +92,7 @@ public class PlayerMove_3D : MonoBehaviour
         }
         else
         {
-            if (DriftCount!=0)
+            if (DriftCount != 0)
             {
                 if (DriftCount > DriftCount_Low)
                 {
@@ -112,13 +118,13 @@ public class PlayerMove_3D : MonoBehaviour
 
         if (Input.GetKey(KeyCode.S))
         {
-            if(speed>0)
+            if (speed > 0)
                 speed = 0;
             if (speed > -maxspeed * 0.5f) speed -= speedBuf * 0.5f;
         }
-        else if(Input.GetKey(KeyCode.W))
+        else if (Input.GetKey(KeyCode.W))
         {
-            if(speed<0)
+            if (speed < 0)
                 speed = 0;
             if (speed < maxspeed)
             {
@@ -127,7 +133,7 @@ public class PlayerMove_3D : MonoBehaviour
         }
         else
         {
-            
+
             if (speed != 0f)
             {
                 speed = speed * 0.95f;
@@ -136,7 +142,6 @@ public class PlayerMove_3D : MonoBehaviour
             }
         }
 
-
         Vector3 forwardVel = transform.forward * currentSpeed;
 
         // 横滑り
@@ -144,7 +149,7 @@ public class PlayerMove_3D : MonoBehaviour
         float grip = isDrifting ? 0.3f : 0f;
 
         // Y保持
-        float yVel = rb.linearVelocity.y;
+        float yVel = (rb.linearVelocity.y + jump_y);
 
         Vector3 newVel = forwardVel + sideVel * grip;
         newVel.y = yVel;
@@ -157,23 +162,83 @@ public class PlayerMove_3D : MonoBehaviour
             rb.position = InitTrans;
             tf.rotation = Quaternion.identity;
         }
+        else if (Input.GetKeyDown(KeyCode.Space))
+        {
+            if (IsGravityCTR)
+            {
+                GRAVITY();
+            }
+            else if (JUMP)
+            {
+                //2段ジャンプ
+                if (jump_move != 0)
+                    JUMP = false;
+                //1段ジャンプ
+                //JUMP = false;
+                jump_move = 1;
+                jump_y = 0.4f;
+            }
+        }
+        if (jump_move == 1)
+        {
+            jump_count++;
+            if (Input.GetKey(KeyCode.Space))
+            {
+                jump_y += 0.04f;
+            }
+            if (Input.GetKeyUp(KeyCode.Space) || jump_count == 10)
+            {
+                jump_count = 0;
+                jump_move = 2;
+            }
+        }
+        if (jump_move != 1 && jump_y > 0)
+        {
+            jump_y -= 0.02f;
+            if (jump_y < 0)
+            {
+                jump_y = 0;
+            }
+        }
+    }
+
+    void GRAVITY()
+    {
+        Debug.Log("重力反転！");
+        Gravity.ReverseGravity();
     }
 
     void OnTriggerEnter(Collider collision)
     {
-        if (collision.tag == "Boost")
+        if (collision.CompareTag("Boost"))
         {
-            boost += maxspeed * 1.5f;
+            boost += maxspeed * 2f;
+        }
+        if (collision.CompareTag("Gravity"))
+        {
+            GRAVITY();
+        }
+        if (collision.CompareTag("GravityGate"))
+        {
+            Debug.Log("重力コントロール変更");
+            IsGravityCTR = !IsGravityCTR;
+
         }
     }
 
     private void OnCollisionEnter(Collision collision)
     {
+        if (jump_move != 0)
+        {
+            JUMP = true;
+            jump_move = 0;
+            jump_count = 0;
+            jump_y = 0;
+        }
         if (collision.gameObject.tag == "wall")
         {
             speed -= maxspeed * 0.5f;
             HP -= 30;
         }
     }
-
 }
