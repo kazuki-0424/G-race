@@ -40,7 +40,8 @@ public class PlayerMove_3D : MonoBehaviour
     [SerializeField] int jump_move = 0;
     [SerializeField] int jump_count = 0;
     [SerializeField] float jump_y = 0;
-
+    [SerializeField] float jump_buf = 2000;
+    
     [Header("カメラ操作")]
     [SerializeField] CinemachineFollow CinemaFollow;
     [SerializeField] CinemachineRotationComposer Rotator;
@@ -187,7 +188,7 @@ public class PlayerMove_3D : MonoBehaviour
                 //1段ジャンプ
                 //JUMP = false;
                 jump_move = 1;
-                jump_y = (Gravity.GravityDirection.y * Gravity.GravityPower) / -50f;
+                jump_y = (Gravity.GravityDirection.y * Gravity.GravityPower) / (jump_buf/-40);
             }
         }
         if (jump_move == 1)
@@ -195,7 +196,7 @@ public class PlayerMove_3D : MonoBehaviour
             jump_count++;
             if (Input.GetKey(KeyCode.Space))
             {
-                jump_y += (Gravity.GravityDirection.y * Gravity.GravityPower) / -1500f;
+                jump_y += (Gravity.GravityDirection.y * Gravity.GravityPower) / (jump_buf*-1);
             }
             if (Input.GetKeyUp(KeyCode.Space) || jump_count == 30)
             {
