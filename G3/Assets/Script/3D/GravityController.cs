@@ -4,12 +4,12 @@ using UnityEngine;
 public class GravityController : MonoBehaviour
 {
     [Header("重力設定")]
-    [SerializeField] private float GravityPower = 20f;
+    [SerializeField] public float GravityPower = 20f;
 
     private Rigidbody rb;
 
     // 重力方向（通常は下向き）
-    private Vector3 GravityDirection = Vector3.down;
+    public Vector3 GravityDirection = Vector3.down;
 
     private void Start()
     {

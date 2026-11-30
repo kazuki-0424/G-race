@@ -4,6 +4,7 @@ using Unity.XR.Oculus.Input;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
+using Unity.Cinemachine;
 
 [RequireComponent (typeof(Rigidbody))]
 public class PlayerMove_3D : MonoBehaviour
@@ -40,6 +41,11 @@ public class PlayerMove_3D : MonoBehaviour
     [SerializeField] int jump_count = 0;
     [SerializeField] float jump_y = 0;
 
+    [Header("カメラ操作")]
+    [SerializeField] CinemachineFollow CinemaFollow;
+    [SerializeField] CinemachineRotationComposer Rotator;
+    [SerializeField] float[] Cameratargets;
+
     [Header("リセット用の変数")]
     public Vector3 InitTrans;
 
@@ -53,6 +59,11 @@ public class PlayerMove_3D : MonoBehaviour
         tf = GetComponent<Transform>();
         rb = GetComponent<Rigidbody>();
         IsGravityCTR = false;
+        CinemaFollow.FollowOffset.y = 2;
+        Rotator.TargetOffset.y = 1;
+        Cameratargets = new float[2];
+        Cameratargets[0] = CinemaFollow.FollowOffset.y;
+        Cameratargets[1] = Rotator.TargetOffset.y;
     }
 
     void Update()
@@ -176,7 +187,7 @@ public class PlayerMove_3D : MonoBehaviour
                 //1段ジャンプ
                 //JUMP = false;
                 jump_move = 1;
-                jump_y = 0.4f;
+                jump_y = (Gravity.GravityDirection.y * Gravity.GravityPower) / -50f;
             }
         }
         if (jump_move == 1)
@@ -184,21 +195,42 @@ public class PlayerMove_3D : MonoBehaviour
             jump_count++;
             if (Input.GetKey(KeyCode.Space))
             {
-                jump_y += 0.04f;
+                jump_y += (Gravity.GravityDirection.y * Gravity.GravityPower) / -1500f;
             }
-            if (Input.GetKeyUp(KeyCode.Space) || jump_count == 10)
+            if (Input.GetKeyUp(KeyCode.Space) || jump_count == 30)
             {
                 jump_count = 0;
                 jump_move = 2;
             }
         }
-        if (jump_move != 1 && jump_y > 0)
+        if (jump_move != 1 && jump_y != 0)
         {
-            jump_y -= 0.02f;
-            if (jump_y < 0)
+            jump_y = jump_y * 0.5f;
+            if (jump_y < 0.001 &&
+                jump_y > -0.001)
             {
                 jump_y = 0;
             }
+        }
+        if (CinemaFollow.FollowOffset.y != Cameratargets[0])
+        {
+            if (CinemaFollow.FollowOffset.y < Cameratargets[0])
+                CinemaFollow.FollowOffset.y += 0.05f;
+            else if (CinemaFollow.FollowOffset.y > Cameratargets[0])
+                CinemaFollow.FollowOffset.y -= 0.05f;
+            if (CinemaFollow.FollowOffset.y < Cameratargets[0] + 0.1f &&
+                CinemaFollow.FollowOffset.y > Cameratargets[0] - 0.1f)
+                CinemaFollow.FollowOffset.y = Cameratargets[0];
+        }
+        if (Rotator.TargetOffset.y != Cameratargets[1])
+        {
+            if (Rotator.TargetOffset.y < Cameratargets[1])
+                Rotator.TargetOffset.y += 0.05f;
+            else if (Rotator.TargetOffset.y > Cameratargets[1])
+                Rotator.TargetOffset.y -= 0.05f;
+            if (Rotator.TargetOffset.y < Cameratargets[1] + 0.1f &&
+                Rotator.TargetOffset.y > Cameratargets[1] - 0.1f)
+                Rotator.TargetOffset.y = Cameratargets[1];
         }
     }
 
@@ -206,6 +238,11 @@ public class PlayerMove_3D : MonoBehaviour
     {
         Debug.Log("重力反転！");
         Gravity.ReverseGravity();
+        // FollowOffset・TargetOffsetを変更
+        for (int i = 0; i < Cameratargets.Length; i++)
+        {
+            Cameratargets[i] = -Cameratargets[i];
+        }
     }
 
     void OnTriggerEnter(Collider collision)
