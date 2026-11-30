@@ -943,6 +943,7 @@ MonoBehaviour:
   jump_move: 0
   jump_count: 0
   jump_y: 0
+  jump_buf: 2000
   CinemaFollow: {fileID: 192337398}
   Rotator: {fileID: 192337397}
   Cameratargets: []
