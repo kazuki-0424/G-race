@@ -56,7 +56,10 @@ public class PlayerMove_3D : MonoBehaviour
 
     void Start()
     {
+        // VSyncをオフにする
+        QualitySettings.vSyncCount = 0;
         Application.targetFrameRate = 60;
+
         tf = GetComponent<Transform>();
         rb = GetComponent<Rigidbody>();
         IsGravityCTR = false;
@@ -68,6 +71,11 @@ public class PlayerMove_3D : MonoBehaviour
     }
 
     void Update()
+    {
+        //if (OnMove) Move();
+    }
+
+    private void FixedUpdate()
     {
         if (OnMove) Move();
     }
@@ -252,15 +260,21 @@ public class PlayerMove_3D : MonoBehaviour
         {
             boost += maxspeed * 2f;
         }
-        if (collision.CompareTag("Gravity"))
+        else if (collision.CompareTag("Gravity"))
         {
             GRAVITY();
         }
-        if (collision.CompareTag("GravityGate"))
+        else if (collision.CompareTag("GravityGate"))
         {
             Debug.Log("重力コントロール変更");
             IsGravityCTR = !IsGravityCTR;
-
+        }
+        else if (collision.gameObject.tag == "Wall")
+        {
+            Debug.Log("ダメージ！");
+            Destroy(collision.gameObject);
+            speed -= maxspeed * 0.5f;
+            HP -= 30;
         }
     }
 
@@ -272,11 +286,6 @@ public class PlayerMove_3D : MonoBehaviour
             jump_move = 0;
             jump_count = 0;
             jump_y = 0;
-        }
-        if (collision.gameObject.tag == "wall")
-        {
-            speed -= maxspeed * 0.5f;
-            HP -= 30;
         }
     }
 }
