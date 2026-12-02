@@ -48,11 +48,14 @@ public class PlayerMove_3D : MonoBehaviour
     [SerializeField] float[] Cameratargets;
 
     [Header("リセット用の変数")]
-    public Vector3 InitTrans;
+    [SerializeField] Vector3 InitTrans;
 
-    [Header("HP系の変数")]
-    public int HP = 100;
-    public int MaxHP = 100;
+    [Header("ゲージの変数")]
+    [SerializeField] int HP = 100;
+    [SerializeField] int MaxHP = 100;
+    [SerializeField] int BoostGage = 100;
+    [SerializeField] int MaxBoost = 100;
+    
 
     void Start()
     {
@@ -82,6 +85,10 @@ public class PlayerMove_3D : MonoBehaviour
 
     private void Move()
     {
+
+        if (BoostGage < MaxBoost)
+            BoostGage++;
+
         isDriftingInput = Input.GetKey(KeyCode.LeftShift);
         // 入力
         float turn = Input.GetAxis("Horizontal");
