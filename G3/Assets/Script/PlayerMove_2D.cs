@@ -42,6 +42,7 @@ public class PlayerMove_2D : MonoBehaviour
     [Header("ゴール用")]
     [SerializeField] bool isGoal = false;
     [SerializeField] GameObject GoalUI;
+    [SerializeField] GoalTimeEvaluator goalTimeEvaluator;
     [Header("UI")]
     [SerializeField] bool UION;
     [SerializeField] GameObject GravityUI;
@@ -60,7 +61,10 @@ public class PlayerMove_2D : MonoBehaviour
 
     void Start()
     {
-        
+        if (goalTimeEvaluator == null)
+        {
+            goalTimeEvaluator = FindFirstObjectByType<GoalTimeEvaluator>();
+        }
         RespawnPos_First = new Vector2(MachinePos.position.x, MachinePos.position.y);
         Reset();
     }
@@ -285,6 +289,7 @@ public class PlayerMove_2D : MonoBehaviour
     {
         isGoal = false;
         if (GoalUI != null) GoalUI.SetActive(false);
+        if (goalTimeEvaluator != null) goalTimeEvaluator.ResetTimer();
         MachinePos.position = new Vector3(RespawnPos_First.x, RespawnPos_First.y, 0);
         RespawnPos = new Vector2(MachinePos.position.x, MachinePos.position.y);
         RespawnGravity = false;
@@ -371,6 +376,10 @@ public class PlayerMove_2D : MonoBehaviour
         MachineRb.linearVelocity = Vector2.zero;
         MachineRb.angularVelocity = 0f;
         Debug.Log("ゴール！");
+        if (goalTimeEvaluator != null)
+        {
+            goalTimeEvaluator.StopAndEvaluate();
+        }
         if (GoalUI != null)
         {
             GoalUI.SetActive(true);
