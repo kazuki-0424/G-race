@@ -66,8 +66,8 @@ public class PlayerMove_3D : MonoBehaviour
         tf = GetComponent<Transform>();
         rb = GetComponent<Rigidbody>();
         IsGravityCTR = false;
-        CinemaFollow.FollowOffset.y = 2;
-        Rotator.TargetOffset.y = 1;
+        //CinemaFollow.FollowOffset.y = 2;
+        //Rotator.TargetOffset.y = 1;
         Cameratargets = new float[2];
         Cameratargets[0] = CinemaFollow.FollowOffset.y;
         Cameratargets[1] = Rotator.TargetOffset.y;
@@ -88,6 +88,12 @@ public class PlayerMove_3D : MonoBehaviour
 
         if (BoostGage < MaxBoost)
             BoostGage++;
+
+        if (Input.GetKeyDown(KeyCode.Q) && BoostGage >= 40)
+        {
+            BoostGage -= 40;
+            boost += 5;
+        }
 
         isDriftingInput = Input.GetKey(KeyCode.LeftShift);
         // 入力
