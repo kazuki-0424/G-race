@@ -48,20 +48,26 @@ public class PlayerMove_3D : MonoBehaviour
     [SerializeField] float[] Cameratargets;
 
     [Header("リセット用の変数")]
-    public Vector3 InitTrans;
+    [SerializeField] Vector3 InitTrans;
 
-    [Header("HP系の変数")]
-    public int HP = 100;
-    public int MaxHP = 100;
+    [Header("ゲージの変数")]
+    [SerializeField] int HP = 100;
+    [SerializeField] int MaxHP = 100;
+    [SerializeField] int BoostGage = 100;
+    [SerializeField] int MaxBoost = 100;
+    
 
     void Start()
     {
+        // VSyncをオフにする
+        QualitySettings.vSyncCount = 0;
         Application.targetFrameRate = 60;
+
         tf = GetComponent<Transform>();
         rb = GetComponent<Rigidbody>();
         IsGravityCTR = false;
-        CinemaFollow.FollowOffset.y = 2;
-        Rotator.TargetOffset.y = 1;
+        //CinemaFollow.FollowOffset.y = 2;
+        //Rotator.TargetOffset.y = 1;
         Cameratargets = new float[2];
         Cameratargets[0] = CinemaFollow.FollowOffset.y;
         Cameratargets[1] = Rotator.TargetOffset.y;
@@ -69,11 +75,26 @@ public class PlayerMove_3D : MonoBehaviour
 
     void Update()
     {
+        //if (OnMove) Move();
+    }
+
+    private void FixedUpdate()
+    {
         if (OnMove) Move();
     }
 
     private void Move()
     {
+
+        if (BoostGage < MaxBoost)
+            BoostGage++;
+
+        if (Input.GetKeyDown(KeyCode.Q) && BoostGage >= 40)
+        {
+            BoostGage -= 40;
+            boost += 5;
+        }
+
         isDriftingInput = Input.GetKey(KeyCode.LeftShift);
         // 入力
         float turn = Input.GetAxis("Horizontal");
@@ -252,15 +273,21 @@ public class PlayerMove_3D : MonoBehaviour
         {
             boost += maxspeed * 2f;
         }
-        if (collision.CompareTag("Gravity"))
+        else if (collision.CompareTag("Gravity"))
         {
             GRAVITY();
         }
-        if (collision.CompareTag("GravityGate"))
+        else if (collision.CompareTag("GravityGate"))
         {
             Debug.Log("重力コントロール変更");
             IsGravityCTR = !IsGravityCTR;
-
+        }
+        else if (collision.gameObject.tag == "Wall")
+        {
+            Debug.Log("ダメージ！");
+            Destroy(collision.gameObject);
+            speed -= maxspeed * 0.5f;
+            HP -= 30;
         }
     }
 
@@ -272,11 +299,6 @@ public class PlayerMove_3D : MonoBehaviour
             jump_move = 0;
             jump_count = 0;
             jump_y = 0;
-        }
-        if (collision.gameObject.tag == "wall")
-        {
-            speed -= maxspeed * 0.5f;
-            HP -= 30;
         }
     }
 }
