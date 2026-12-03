@@ -858,7 +858,8 @@ GameObject:
   - component: {fileID: 235328215}
   - component: {fileID: 235328214}
   - component: {fileID: 235328213}
-  - component: {fileID: 235328212}
+  - component: {fileID: 235328217}
+  - component: {fileID: 235328218}
   m_Layer: 6
   m_Name: Player
   m_TagString: Untagged
@@ -866,52 +867,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!61 &235328212
-BoxCollider2D:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 235328211}
-  m_Enabled: 1
-  serializedVersion: 3
-  m_Density: 1
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_ForceSendLayers:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  m_ForceReceiveLayers:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  m_ContactCaptureLayers:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  m_CallbackLayers:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  m_IsTrigger: 0
-  m_UsedByEffector: 0
-  m_CompositeOperation: 0
-  m_CompositeOrder: 0
-  m_Offset: {x: 1.5, y: 0}
-  m_SpriteTilingProperty:
-    border: {x: 0, y: 0, z: 0, w: 0}
-    pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 20, y: 4.5}
-    newSize: {x: 20, y: 4.5}
-    adaptiveTilingThreshold: 0.5
-    drawMode: 0
-    adaptiveTiling: 0
-  m_AutoTiling: 0
-  m_Size: {x: 15, y: 5}
-  m_EdgeRadius: 0
 --- !u!50 &235328213
 Rigidbody2D:
   serializedVersion: 5
@@ -927,7 +882,7 @@ Rigidbody2D:
   m_Mass: 1
   m_LinearDamping: 0
   m_AngularDamping: 0.05
-  m_GravityScale: 30
+  m_GravityScale: 0
   m_Material: {fileID: 0}
   m_IncludeLayers:
     serializedVersion: 2
@@ -937,7 +892,7 @@ Rigidbody2D:
     m_Bits: 64
   m_Interpolate: 1
   m_SleepingMode: 1
-  m_CollisionDetection: 0
+  m_CollisionDetection: 1
   m_Constraints: 4
 --- !u!114 &235328214
 MonoBehaviour:
@@ -961,11 +916,20 @@ MonoBehaviour:
   Boost_Gage: 0
   MachinePos: {fileID: 235328216}
   MachineRb: {fileID: 235328213}
+  VisualTransform: {fileID: 0}
+  courseDetector: {fileID: 0}
+  rotateSpeed: 720
+  surfaceGravity: 35
+  maxFallSpeed: 30
+  groundStickSpeed: 2.5
+  gravityFlipDetachTime: 0.1
   MachineRenderer: {fileID: 235328215}
   MachineColor: {r: 1, g: 1, b: 1, a: 1}
   GravityColor: {r: 0.64705884, g: 0.8039216, b: 1, a: 1}
   BoostColor: {r: 1, g: 0.36078432, b: 0.1764706, a: 1}
   DamageColor: {r: 1, g: 0, b: 0, a: 1}
+  actionKey: 304
+  altActionKey: 32
   JUMP: 1
   jump_move: 0
   jump_count: 0
@@ -1058,6 +1022,65 @@ Transform:
   - {fileID: 693288780}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &235328217
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 235328211}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6b9560adad4e462479c0089bf382a462, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  whiteCourseLayer:
+    serializedVersion: 2
+    m_Bits: 128
+  groundCheckDistance: 0.55
+  airCheckDistance: 0.18
+  forwardCheckDistance: 0.65
+  maxSlopeStepAngle: 95
+  normalSmoothSpeed: 20
+  airNormalResetSpeed: 6
+  drawDebugRays: 0
+--- !u!70 &235328218
+CapsuleCollider2D:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 235328211}
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Density: 1
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_ForceSendLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_ForceReceiveLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_ContactCaptureLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_CallbackLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_IsTrigger: 0
+  m_UsedByEffector: 0
+  m_CompositeOperation: 0
+  m_CompositeOrder: 0
+  m_Offset: {x: 1.3663071, y: 0.35074002}
+  m_Size: {x: 15.221058, y: 5.201742}
+  m_Direction: 1
 --- !u!1 &255428188
 GameObject:
   m_ObjectHideFlags: 0
@@ -1625,7 +1648,7 @@ GameObject:
   - component: {fileID: 447132149}
   - component: {fileID: 447132151}
   - component: {fileID: 447132150}
-  m_Layer: 0
+  m_Layer: 7
   m_Name: Square (5)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1848,7 +1871,7 @@ GameObject:
   - component: {fileID: 494282924}
   - component: {fileID: 494282923}
   - component: {fileID: 494282922}
-  m_Layer: 0
+  m_Layer: 7
   m_Name: Square (1)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -6341,7 +6364,7 @@ GameObject:
   - component: {fileID: 2030465689}
   - component: {fileID: 2030465688}
   - component: {fileID: 2030465687}
-  m_Layer: 0
+  m_Layer: 7
   m_Name: Square (4)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -6458,8 +6481,8 @@ Transform:
   m_GameObject: {fileID: 2030465686}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: -14.5, y: -1.6999998, z: 0}
-  m_LocalScale: {x: 11.41852, y: 5.601407, z: 1}
+  m_LocalPosition: {x: -14.5, y: -2.03, z: 0}
+  m_LocalScale: {x: 11.41852, y: 5.5382385, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 1659486571}
@@ -6475,7 +6498,7 @@ GameObject:
   - component: {fileID: 2032277645}
   - component: {fileID: 2032277644}
   - component: {fileID: 2032277643}
-  m_Layer: 0
+  m_Layer: 7
   m_Name: Square (3)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -6924,7 +6947,7 @@ GameObject:
   - component: {fileID: 2118764758}
   - component: {fileID: 2118764757}
   - component: {fileID: 2118764756}
-  m_Layer: 0
+  m_Layer: 7
   m_Name: Square
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -7058,7 +7081,7 @@ GameObject:
   - component: {fileID: 2135938605}
   - component: {fileID: 2135938604}
   - component: {fileID: 2135938603}
-  m_Layer: 0
+  m_Layer: 7
   m_Name: Square (2)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
