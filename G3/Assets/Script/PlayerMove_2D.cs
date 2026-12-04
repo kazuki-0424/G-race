@@ -1,13 +1,14 @@
-﻿using Unity.VisualScripting;
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.UI;
 
+[RequireComponent(typeof(Rigidbody2D))]
+[RequireComponent(typeof(WhiteCourseDetector2D))]
 public class PlayerMove_2D : MonoBehaviour
 {
     [Header("移動系")]
     [SerializeField] bool MoveOn = true;
-    [SerializeField] float SpeedBuf = 0.05f;
-    [SerializeField] float SpeedMax = 5f;
+    [SerializeField] float SpeedBuf = 0.2f;
+    [SerializeField] float SpeedMax = 20f;
     [SerializeField] float Speed;
     [SerializeField] float Boost = 0f;
     [SerializeField] int Boost_Max = 1200;
@@ -15,41 +16,73 @@ public class PlayerMove_2D : MonoBehaviour
     [SerializeField] int Boost_Gage = 0;
     [SerializeField] Transform MachinePos;
     [SerializeField] Rigidbody2D MachineRb;
+
+    [Header("コース追従・見た目制御")]
+    [Tooltip("回転・上下反転演出を担当する子オブジェクト（未設定時はMachinePosを使用）")]
+    [SerializeField] Transform VisualTransform;
+    [SerializeField] WhiteCourseDetector2D courseDetector;
+    [SerializeField] float rotateSpeed = 720f;
+    [SerializeField] float surfaceGravity = 35f;
+    [SerializeField] float maxFallSpeed = 30f;
+    [SerializeField] float groundStickSpeed = 2.5f;
+    [SerializeField] float gravityFlipDetachTime = 0.1f;
+
     [Header("エフェクト(色系)")]
     [SerializeField] SpriteRenderer MachineRenderer;
-    [SerializeField] Color MachineColor;
-    [SerializeField] Color GravityColor;
-    [SerializeField] Color BoostColor;
-    [SerializeField] Color DamageColor;
+    [SerializeField] Color MachineColor = Color.white;
+    [SerializeField] Color GravityColor = Color.cyan;
+    [SerializeField] Color BoostColor = Color.yellow;
+    [SerializeField] Color DamageColor = Color.red;
+
     [Header("ジャンプ用")]
+    [SerializeField] KeyCode actionKey = KeyCode.LeftShift;
+    [SerializeField] KeyCode altActionKey = KeyCode.Space;
     [SerializeField] bool JUMP = true;
     [SerializeField] int jump_move = 0;
     [SerializeField] int jump_count = 0;
     [SerializeField] float jump_y = 0;
+
     [Header("HP・ダメージ用")]
-    [SerializeField] int hp = 0;
+    [SerializeField] int hp = 100;
     [SerializeField] int hpmax = 100;
     [SerializeField] int damage = 40;
+
     [Header("リスポーン・リセット用")]
     [SerializeField] Vector2 RespawnPos_First;
     [SerializeField] Vector2 RespawnPos;
     [SerializeField] int RespawnCount = 0;
     [SerializeField] int RespawnCT = 120;
+
     [Header("重力用")]
     [SerializeField] bool RespawnGravity = false;
     [SerializeField] int Gravity_y = 1;
     [SerializeField] bool GRAVITY_CTR;
+
     [Header("ゴール用")]
     [SerializeField] bool isGoal = false;
     [SerializeField] GameObject GoalUI;
     [SerializeField] GoalTimeEvaluator goalTimeEvaluator;
+
     [Header("UI")]
     [SerializeField] bool UION;
     [SerializeField] GameObject GravityUI;
     [SerializeField] Slider HPGage;
     [SerializeField] Slider BoostGage;
+
     // 移動SEの再生管理（押しっぱなしで連続再生しないようにするフラグ）
-    private bool _isMoveSEPlaying = false;
+    private bool _isMoveSEPlaying = false;
+
+    private Collider2D machineCollider;
+    private Vector3 initialVisualScale = Vector3.one;
+
+    // Updateで取得した入力・状態をFixedUpdateの物理演算へ受け渡す
+    private bool inputAccel = false;
+    private bool inputBrake = false;
+    private float normalVelocity = 0f;
+    private float detachTimer = 0f;
+    private bool wasGroundedOnCourse = false;
+    private Vector2 lastGroundedTangentVelocity = Vector2.zero;
+
     void Awake()
     {
         // VSyncをオフにする
@@ -57,6 +90,26 @@ public class PlayerMove_2D : MonoBehaviour
 
         // フレームレートを60に固定する
         Application.targetFrameRate = 60;
+
+        if (MachinePos == null) MachinePos = transform;
+        if (MachineRb == null) MachineRb = GetComponent<Rigidbody2D>();
+        machineCollider = GetComponent<Collider2D>();
+
+        if (courseDetector == null) courseDetector = GetComponent<WhiteCourseDetector2D>();
+        if (courseDetector == null) courseDetector = gameObject.AddComponent<WhiteCourseDetector2D>();
+
+        Transform visualTarget = VisualTransform != null ? VisualTransform : MachinePos;
+        initialVisualScale = visualTarget.localScale;
+        initialVisualScale.y = Mathf.Abs(initialVisualScale.y);
+
+        // 高速走行・ブースト時のガタつきとすり抜けを防止するRigidbody2D設定
+        if (MachineRb != null)
+        {
+            MachineRb.interpolation = RigidbodyInterpolation2D.Interpolate;
+            MachineRb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
+            MachineRb.constraints |= RigidbodyConstraints2D.FreezeRotation;
+            MachineRb.gravityScale = 0f;
+        }
     }
 
     void Start()
@@ -69,38 +122,42 @@ public class PlayerMove_2D : MonoBehaviour
         Reset();
     }
 
-    private void FixedUpdate()
-    {
-    }
-
     void Update()
     {
         if (isGoal) return;
-        if (MoveOn) Move();//移動系まとめ
-        if (MachineRb.gravityScale < 0)
-            Gravity_y = -1;
+
+        if (MoveOn)
+        {
+            HandleInputAndVisuals();
+        }
         else
-            Gravity_y = 1;
+        {
+            inputAccel = false;
+            inputBrake = false;
+            _isMoveSEPlaying = false;
+        }
 
         if (Boost_Gage < Boost_Max)
             Boost_Gage++;
 
         if (UION)
         {
-            GravityUI.SetActive(GRAVITY_CTR);
-            HPGage.value = (float)hp / hpmax;
-            BoostGage.value = (float)Boost_Gage / Boost_Max;
+            if (GravityUI != null) GravityUI.SetActive(GRAVITY_CTR);
+            if (HPGage != null) HPGage.value = (float)hp / hpmax;
+            if (BoostGage != null) BoostGage.value = (float)Boost_Gage / Boost_Max;
         }
 
         if (hp <= 0 && MoveOn)
         {
             hp = 0;
             MachineColor = new Color(0.5f, 0.5f, 0.5f);
+            if (MachineRenderer != null) MachineRenderer.color = MachineColor;
             MoveOn = false;
         }
-        if (MoveOn == false)
+
+        if (!MoveOn)
             RespawnCount++;
-        if (RespawnCount == RespawnCT)
+        if (RespawnCount >= RespawnCT)
             Respawn();
 
         if (Input.GetKeyDown(KeyCode.R))
@@ -110,63 +167,61 @@ public class PlayerMove_2D : MonoBehaviour
             Reset();
     }
 
-    private void Move()//移動や重力系
+    private void FixedUpdate()
     {
-        //前進・後退・減速など
-        if (Input.GetKey(KeyCode.D))
+        if (MachineRb == null) return;
+
+        if (isGoal || !MoveOn)
         {
-            if (Speed < 0)
-                Speed = 0;
-            if (Speed < SpeedMax)
-                Speed += SpeedBuf;
-            else
-                Speed = SpeedMax;
-            // 移動SE: 押し始めた瞬間だけ再生（押しっぱなしで連続再生しない）
-            if (!_isMoveSEPlaying)
-            {
-                AudioManager.Instance?.PlayMove();
-                _isMoveSEPlaying = true;
-            }
-        }
-        else if (Input.GetKey(KeyCode.A))
+            MachineRb.linearVelocity = Vector2.zero;
+            return;
+        }
+
+        // 外部変更があっても自前重力制御と競合しないようgravityScaleは0を維持
+        if (MachineRb.gravityScale != 0f)
+            MachineRb.gravityScale = 0f;
+
+        if (detachTimer > 0f)
+            detachTimer -= Time.fixedDeltaTime;
+
+        UpdateSpeedAndBoostFixed();
+
+        bool isRisingFromJump = (jump_move == 1) || (normalVelocity > 0.5f);
+        bool suppressGroundSnap = isRisingFromJump || (detachTimer > 0f);
+
+        courseDetector.UpdateDetection(
+            machineCollider,
+            MachinePos,
+            Gravity_y,
+            Speed + Boost,
+            suppressGroundSnap);
+
+        ApplyCourseAlignedMovement();
+        UpdateMachineAngleFixed();
+
+        wasGroundedOnCourse = courseDetector.IsGrounded;
+    }
+
+    private void HandleInputAndVisuals()
+    {
+        // A（ブレーキ・後退）/ D（アクセル）入力取得とSE再生
+        inputAccel = Input.GetKey(KeyCode.D);
+        inputBrake = !inputAccel && Input.GetKey(KeyCode.A);
+
+        if (inputAccel || inputBrake)
         {
-            if (Speed > 0)
-                Speed = 0;
-            if (Speed > -SpeedMax * 0.5f)
-                Speed -= SpeedBuf * 0.5f;
-            else
-                Speed = -SpeedMax * 0.5f;
-            // 移動SE: 押し始めた瞬間だけ再生（押しっぱなしで連続再生しない）
-            if (!_isMoveSEPlaying)
-            {
-                AudioManager.Instance?.PlayMove();
-                _isMoveSEPlaying = true;
-            }
+            if (!_isMoveSEPlaying)
+            {
+                AudioManager.Instance?.PlayMove();
+                _isMoveSEPlaying = true;
+            }
         }
         else
         {
-            // キーを離したらSEフラグをリセット（次に押したとき再度鳴る）
-            _isMoveSEPlaying = false;
-            
-            if (Speed != 0f)
-            {
-                Speed = Speed * 0.95f;
-                if (Speed <= SpeedBuf && -SpeedBuf * 0.5f <= Speed)
-                    Speed = 0f;
-            }
-        }
-        // Rigidbody2Dで移動
-        MachineRb.linearVelocity = new Vector2(Speed + Boost, jump_y * Gravity_y);
-        //----移動系----
-
-        if (Boost != 0)
-        {
-            Boost -= SpeedBuf*2;
-            if (Boost < 0)
-                Boost = 0;
+            _isMoveSEPlaying = false;
         }
 
-        //手動ブースト
+        // 手動ブースト
         if (Input.GetKeyDown(KeyCode.Q) && Boost_Gage >= Boost_Cost)
         {
             BOOST();
@@ -174,108 +229,227 @@ public class PlayerMove_2D : MonoBehaviour
             if (Boost_Gage < 0)
                 Boost_Gage = 0;
         }
-        //----ブースト----
 
-        //重力反転・ジャンプ
-        if (Input.GetKeyDown(KeyCode.Space))
+        // 重力反転・ジャンプ（LeftShift / Space対応）
+        bool actionDown = Input.GetKeyDown(actionKey) || Input.GetKeyDown(altActionKey);
+        bool actionHeld = Input.GetKey(actionKey) || Input.GetKey(altActionKey);
+        bool actionUp = Input.GetKeyUp(actionKey) || Input.GetKeyUp(altActionKey);
+
+        if (actionDown)
         {
             if (GRAVITY_CTR)
             {
                 GRAVITY();
             }
-            else if(JUMP)
+            else if (JUMP)
             {
                 MachineColor = BoostColor;
-                //2段ジャンプ
+                // 2段ジャンプ
                 if (jump_move != 0)
                     JUMP = false;
-                //1段ジャンプ
-                //JUMP = false;
                 jump_move = 1;
+                jump_count = 0;
                 jump_y = 7.5f;
+                normalVelocity = jump_y;
+                detachTimer = 0.06f;
             }
         }
 
         if (jump_move == 1)
         {
             jump_count++;
-            if (Input.GetKey(KeyCode.Space))
+            if (actionHeld)
             {
                 jump_y += 0.4f;
+                normalVelocity = jump_y;
             }
-            if(Input.GetKeyUp(KeyCode.Space)||jump_count == 15)
+            if (actionUp || jump_count >= 15)
             {
                 jump_count = 0;
                 jump_move = 2;
             }
         }
-        if (jump_move !=1 && jump_y > 0)
-        {
-            jump_y -= 0.2f;
-            if (jump_y < 0)
-            {
-                jump_y = 0;
-            }
-        }
-        //----重力----
 
-        //色を元に戻す
+        // 色を元に戻す
         if (MachineColor.g != 1f)
-        {
-            MachineColor.g += 0.02f;
-            if (MachineColor.g > 1f)
-                MachineColor.g = 1f;
-        }
+            MachineColor.g = Mathf.Min(1f, MachineColor.g + 0.02f);
         if (MachineColor.r != 1f)
-        {
-            MachineColor.r += 0.02f;
-            if (MachineColor.r > 1f)
-                MachineColor.r = 1f;
-        }
+            MachineColor.r = Mathf.Min(1f, MachineColor.r + 0.02f);
         if (MachineColor.b != 1f)
+            MachineColor.b = Mathf.Min(1f, MachineColor.b + 0.02f);
+
+        if (MachineRenderer != null)
+            MachineRenderer.color = MachineColor;
+    }
+
+    private void UpdateSpeedAndBoostFixed()
+    {
+        // 60FPS基準の加減速をFixedUpdateのステップ時間へ正規化
+        float dtScale = Time.fixedDeltaTime * 60f;
+
+        if (inputAccel)
         {
-            MachineColor.b += 0.02f;
-            if (MachineColor.b > 1f)
-                MachineColor.b = 1f;
+            if (Speed < 0f)
+                Speed = 0f;
+            Speed = Mathf.Min(Speed + SpeedBuf * dtScale, SpeedMax);
         }
-        MachineRenderer.color = MachineColor;
-        //----色----
+        else if (inputBrake)
+        {
+            if (Speed > 0f)
+                Speed = 0f;
+            Speed = Mathf.Max(Speed - SpeedBuf * 0.5f * dtScale, -SpeedMax * 0.5f);
+        }
+        else if (Speed != 0f)
+        {
+            Speed *= Mathf.Pow(0.95f, dtScale);
+            if (Speed <= SpeedBuf && -SpeedBuf * 0.5f <= Speed)
+                Speed = 0f;
+        }
+
+        if (Boost != 0f)
+        {
+            Boost = Mathf.Max(0f, Boost - SpeedBuf * 2f * dtScale);
+        }
+    }
+
+    private void ApplyCourseAlignedMovement()
+    {
+        Vector2 worldGravityDir = Gravity_y >= 0 ? Vector2.down : Vector2.up;
+        Vector2 worldUpDir = -worldGravityDir;
+        float moveSpeed = Speed + Boost;
+
+        if (courseDetector.IsGrounded)
+        {
+            // コースに再接地した瞬間にジャンプ状態をリセット
+            if (!wasGroundedOnCourse && !JUMP)
+            {
+                JUMP = true;
+                jump_move = 0;
+                jump_count = 0;
+            }
+
+            Vector2 tangent = courseDetector.GetTangent(Gravity_y);
+            Vector2 normal = courseDetector.SmoothedNormal;
+
+            normalVelocity = 0f;
+            jump_y = 0f;
+
+            Vector2 tangentVel = tangent * moveSpeed;
+            // 段差や曲面で浮きすぎないよう法線方向へ軽く接地補助する
+            Vector2 stickVel = -normal * groundStickSpeed;
+
+            MachineRb.linearVelocity = tangentVel + stickVel;
+            lastGroundedTangentVelocity = tangentVel;
+        }
+        else
+        {
+            // コース端から飛び出した直後は斜面の勢いを引き継いで自然な放物線を描く
+            if (wasGroundedOnCourse && jump_move != 1 && detachTimer <= 0f)
+            {
+                normalVelocity = Vector2.Dot(lastGroundedTangentVelocity, worldUpDir);
+            }
+
+            if (jump_move == 1)
+            {
+                normalVelocity = jump_y;
+            }
+            else
+            {
+                normalVelocity = Mathf.Max(normalVelocity - surfaceGravity * Time.fixedDeltaTime, -maxFallSpeed);
+                jump_y = Mathf.Max(0f, normalVelocity);
+            }
+
+            // 空中ではコースへ強制引き寄せせず、通常の空中移動を行う
+            Vector2 airHorizontal = Vector2.right * moveSpeed;
+            Vector2 airVertical = worldUpDir * normalVelocity;
+            MachineRb.linearVelocity = airHorizontal + airVertical;
+        }
+    }
+
+    private void UpdateMachineAngleFixed()
+    {
+        float targetAngle = courseDetector.GetTargetAngle(Gravity_y);
+
+        if (VisualTransform != null)
+        {
+            // 子オブジェクトの見た目だけを滑らかに回転させ、親の物理判定と分離する
+            float currentAngle = VisualTransform.localEulerAngles.z;
+            float nextAngle = Mathf.MoveTowardsAngle(currentAngle, targetAngle, rotateSpeed * Time.fixedDeltaTime);
+            VisualTransform.localRotation = Quaternion.Euler(0f, 0f, nextAngle);
+
+            if (MachinePos.rotation != Quaternion.identity)
+                MachinePos.rotation = Quaternion.identity;
+        }
+        else
+        {
+            // 見た目分離がない場合はFreezeRotation下のRigidbody2DをMoveRotationで滑らかに回転
+            float currentAngle = MachineRb.rotation;
+            float nextAngle = Mathf.MoveTowardsAngle(currentAngle, targetAngle, rotateSpeed * Time.fixedDeltaTime);
+            MachineRb.MoveRotation(nextAngle);
+        }
     }
 
     private void Respawn()//リスポーン
     {
         MoveOn = true;
         RespawnCount = 0;
-        MachinePos.position = new Vector3(RespawnPos.x, RespawnPos_First.y, 0);
-        MachinePos.localScale = new Vector3(0.3f, 0.3f, 0.3f);
+        MachinePos.position = new Vector3(RespawnPos.x, RespawnPos.y, 0);
+        MachinePos.rotation = Quaternion.identity;
+
+        Transform visualTarget = VisualTransform != null ? VisualTransform : MachinePos;
+        visualTarget.localScale = initialVisualScale;
+        visualTarget.localRotation = Quaternion.identity;
+
         // Rigidbody2Dの速度をリセット
         MachineRb.linearVelocity = Vector2.zero;
         MachineRb.angularVelocity = 0f;
-        // ジャンプ関連の状態をリセット
+        MachineRb.gravityScale = 0f;
+
+        // ジャンプ・空中状態をリセット
         jump_y = 0f;
         jump_move = 0;
         jump_count = 0;
+        normalVelocity = 0f;
+        detachTimer = 0f;
+        wasGroundedOnCourse = false;
+        lastGroundedTangentVelocity = Vector2.zero;
         JUMP = true;
+
         GRAVITY_CTR = RespawnGravity;
-        if (MachineRb.gravityScale < 0)
-            MachineRb.gravityScale = -MachineRb.gravityScale;
+        Gravity_y = 1;
+
+        if (courseDetector != null)
+            courseDetector.ResetState(Gravity_y);
+
         Boost_Gage = Boost_Max;
         Speed = 0f;
         Boost = 0f;
         hp = hpmax;
         MachineColor = Color.green;
     }
-    
+
     private void GRAVITY()//重力反転
     {
         Debug.Log("重力反転！");
         AudioManager.Instance?.PlayGravity();
         MachineColor = GravityColor;
         JUMP = false;
-        MachinePos.localScale =
-            new Vector3(MachinePos.localScale.x,
-            -MachinePos.localScale.y, MachinePos.localScale.z);
-        MachineRb.gravityScale = MachineRb.gravityScale * -1;
+        jump_move = 0;
+        jump_count = 0;
+        jump_y = 0f;
+
+        Transform visualTarget = VisualTransform != null ? VisualTransform : MachinePos;
+        Vector3 scale = visualTarget.localScale;
+        visualTarget.localScale = new Vector3(scale.x, -scale.y, scale.z);
+
+        Gravity_y *= -1;
+        // 重力反転直後は現在のコースから切り離し、反対側への瞬間移動を防ぐ
+        detachTimer = gravityFlipDetachTime;
+        normalVelocity = 0f;
+        wasGroundedOnCourse = false;
+
+        if (courseDetector != null)
+            courseDetector.ResetState(Gravity_y);
     }
 
     private void BOOST()//ブースト
@@ -310,7 +484,8 @@ public class PlayerMove_2D : MonoBehaviour
             jump_move = 0;
             jump_count = 0;
         }
-        if(other.gameObject.CompareTag("Wall"))
+
+        if (other.gameObject.CompareTag("Wall"))
         {
             AudioManager.Instance?.PlayCollision();
             Debug.Log("障害物激突");
@@ -325,38 +500,32 @@ public class PlayerMove_2D : MonoBehaviour
 
     void OnTriggerEnter2D(Collider2D other)
     {
-        // 触れた相手のタグが "Player" だった場合
         if (other.CompareTag("Boost"))
         {
             BOOST();
         }
-        // 触れた相手のタグが "Player" だった場合
         else if (other.CompareTag("Gravity"))
         {
             GRAVITY();
         }
-        // 触れた相手のタグが "Player" だった場合
         else if (other.CompareTag("GravityGate"))
         {
             Debug.Log("重力操作切替");
-            float a = 0;
-            if (Speed + Boost > 0)
-                a = 5.4f;
-            else
-                a = -5.4f;
-            MachinePos.position += new Vector3(a, 0, 0);
+            float a = (Speed + Boost > 0) ? 5.4f : -5.4f;
+            Vector3 gateForward = (courseDetector != null && courseDetector.IsGrounded)
+                ? (Vector3)courseDetector.GetTangent(Gravity_y)
+                : Vector3.right;
+            MachinePos.position += gateForward * a;
             GRAVITY_CTR = !GRAVITY_CTR;
             MachineColor = new Color(1, 1, 0, 1);
         }
-        // 触れた相手のタグが "Player" だった場合
         else if (other.CompareTag("CheckPoint"))
         {
             Debug.Log("チェックポイント！");
-            RespawnPos.x = MachinePos.position.x;
+            RespawnPos = new Vector2(MachinePos.position.x, MachinePos.position.y);
             MachineColor = Color.green;
             RespawnGravity = GRAVITY_CTR;
         }
-        // 触れた相手のタグが "Player" だった場合
         else if (other.CompareTag("Death"))
         {
             Debug.Log("ﾀﾋ");
