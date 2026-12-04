@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
 using UnityEngine;
@@ -7,13 +8,13 @@ using UnityEngine;
 /// Tools メニュー → "ステージエディタ" または Ctrl+Shift+E で起動。
 ///
 /// ■ 配置できる要素
-///   床・天井・障害物・敵・重力ゲート・ブースト・チェックポイント・死亡ゾーン
+///   床・天井（WhiteCourse レイヤー）・障害物・敵・重力ゲート・ブースト・チェックポイント・死亡ゾーン
 ///
 /// ■ 使い方
 ///   1. ウィンドウを開き「配置モード ON」にする
 ///   2. パレットから置きたい要素を選ぶ
-///   3. シーンビューでクリック or ドラッグして配置
-///   4. 右クリックで選択中オブジェクトを削除
+///   3. 配置方法（矩形ドラッグ / クリック / カーブ）を選び、シーンビューで配置
+///   4. 右クリックで選択中オブジェクトを削除（カーブ描画中は1点戻す）
 ///   5. 後でプレハブを用意したら「プレハブ設定」に登録して一括差し替え
 /// </summary>
 public class StageEditorWindow : EditorWindow
@@ -89,12 +90,26 @@ public class StageEditorWindow : EditorWindow
     // ウィンドウ状態
     // =====================================================================
 
+    enum PlacementMode
+    {
+        DragRect = 0,
+        Click    = 1,
+        Curve    = 2
+    }
+
+    static readonly string[] PlacementModeLabels =
+    {
+        "矩形ドラッグ", "クリック", "カーブ"
+    };
+
+    public static float CurrentGridSnap { get; private set; } = 1f;
+
     StageElementInfo.ElementType _selected = StageElementInfo.ElementType.Floor;
     GameObject[]  _prefabs     = new GameObject[8];
     Vector2[]     _sizes;                   // ユーザーが編集できるデフォルトサイズ
     bool          _destroyable  = false;    // 障害物を破壊可能(layer 3)にするか
     bool          _active       = true;     // 配置モード ON/OFF
-    bool          _dragMode     = true;     // ドラッグで矩形を定義するか
+    PlacementMode _placementMode = PlacementMode.DragRect;
     bool          _snapToGrid   = true;
     float         _gridSize     = 1f;
     bool          _showGrid     = true;     // シーンにグリッドを表示
@@ -103,6 +118,13 @@ public class StageEditorWindow : EditorWindow
     bool          _foldSize     = true;
     bool          _foldPrefab   = false;
     bool          _foldSettings = true;
+
+    // カーブ設定・描画状態
+    float               _curveThickness  = 1f;
+    int                 _curveSegments   = 16;
+    bool                _curveSmooth     = true;
+    bool                _curveClosedLoop = false;
+    readonly List<Vector2> _curvePoints  = new List<Vector2>();
 
     // ドラッグ状態
     bool    _isDragging;
@@ -132,12 +154,15 @@ public class StageEditorWindow : EditorWindow
     {
         SceneView.duringSceneGui += OnSceneGUI;
         _sizes = DefaultSizes.ToArray(); // コピー
-        EnsureRequiredTags();
+        CurrentGridSnap = Mathf.Max(0.05f, _gridSize);
+        EnsureRequiredTagsAndLayers();
     }
 
     void OnDisable()
     {
         SceneView.duringSceneGui -= OnSceneGUI;
+        _curvePoints.Clear();
+        _isDragging = false;
     }
 
     // =====================================================================
@@ -154,17 +179,25 @@ public class StageEditorWindow : EditorWindow
         {
             GUILayout.Label("ステージエディタ", EditorStyles.boldLabel);
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button("タグ再確認", GUILayout.Width(80)))
-                EnsureRequiredTags();
+            if (GUILayout.Button("タグ・レイヤー確認", GUILayout.Width(115)))
+                EnsureRequiredTagsAndLayers();
         }
         EditorGUILayout.Space(4);
 
         // ── 配置モードトグル ─────────────────────────────────────────
         var prevBG = GUI.backgroundColor;
         GUI.backgroundColor = _active ? new Color(0.4f, 0.9f, 0.4f) : new Color(0.6f, 0.6f, 0.6f);
-        string activeLabel = _active ? "✔  配置モード ON  (右クリック = 削除)" : "✖  配置モード OFF";
+        string activeLabel = _active ? "✔  配置モード ON  (右クリック = 削除)" : "✖  配置モード OFF  (選択カーブ編集可能)";
         if (GUILayout.Button(activeLabel, GUILayout.Height(32)))
+        {
             _active = !_active;
+            if (!_active)
+            {
+                _curvePoints.Clear();
+                _isDragging = false;
+            }
+            SceneView.RepaintAll();
+        }
         GUI.backgroundColor = prevBG;
 
         EditorGUILayout.Space(6);
@@ -183,17 +216,36 @@ public class StageEditorWindow : EditorWindow
 
         EditorGUILayout.Space(6);
 
+        // ── 配置方法 ─────────────────────────────────────────────────
+        GUILayout.Label("配置方法", EditorStyles.boldLabel);
+        var nextMode = (PlacementMode)GUILayout.Toolbar(
+            (int)_placementMode,
+            PlacementModeLabels,
+            GUILayout.Height(26));
+        if (nextMode != _placementMode)
+        {
+            _placementMode = nextMode;
+            _curvePoints.Clear();
+            _isDragging = false;
+            SceneView.RepaintAll();
+        }
+
+        if (_placementMode == PlacementMode.Curve)
+            DrawCurveSettingsPanel();
+
+        EditorGUILayout.Space(6);
+
         // ── 配置設定 ─────────────────────────────────────────────────
-        _foldSettings = EditorGUILayout.Foldout(_foldSettings, "配置設定", true);
+        _foldSettings = EditorGUILayout.Foldout(_foldSettings, "グリッド設定", true);
         if (_foldSettings)
         {
             EditorGUI.indentLevel++;
-            _dragMode    = EditorGUILayout.Toggle("ドラッグで矩形を定義", _dragMode);
-            _snapToGrid  = EditorGUILayout.Toggle("グリッドスナップ", _snapToGrid);
+            _snapToGrid = EditorGUILayout.Toggle("グリッドスナップ", _snapToGrid);
             if (_snapToGrid)
             {
                 EditorGUI.indentLevel++;
-                _gridSize = EditorGUILayout.FloatField("グリッドサイズ", _gridSize);
+                _gridSize = Mathf.Max(0.05f, EditorGUILayout.FloatField("グリッドサイズ", _gridSize));
+                CurrentGridSnap = _gridSize;
                 _showGrid = EditorGUILayout.Toggle("グリッド表示", _showGrid);
                 EditorGUI.indentLevel--;
             }
@@ -297,45 +349,132 @@ public class StageEditorWindow : EditorWindow
         }
     }
 
+    // ── カーブ設定パネル ─────────────────────────────────────────────
+
+    void DrawCurveSettingsPanel()
+    {
+        using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+        {
+            GUILayout.Label("カーブ設定", EditorStyles.boldLabel);
+            _curveThickness  = Mathf.Max(0.1f, EditorGUILayout.FloatField("太さ (幅)", _curveThickness));
+            _curveSegments   = EditorGUILayout.IntSlider("分割数", _curveSegments, 2, 48);
+            _curveSmooth     = EditorGUILayout.Toggle("滑らかカーブ (Catmull-Rom)", _curveSmooth);
+            _curveClosedLoop = EditorGUILayout.Toggle("閉じたループ", _curveClosedLoop);
+
+            if (_curvePoints.Count > 0)
+            {
+                EditorGUILayout.Space(4);
+                GUILayout.Label($"配置中の制御点: {_curvePoints.Count} 点", EditorStyles.miniBoldLabel);
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    GUI.enabled = _curvePoints.Count >= 2;
+                    if (GUILayout.Button("カーブ確定 (Enter)"))
+                    {
+                        ConfirmCurve();
+                        SceneView.RepaintAll();
+                    }
+                    GUI.enabled = true;
+
+                    if (GUILayout.Button("1点戻す"))
+                    {
+                        _curvePoints.RemoveAt(_curvePoints.Count - 1);
+                        SceneView.RepaintAll();
+                    }
+
+                    if (GUILayout.Button("キャンセル"))
+                    {
+                        _curvePoints.Clear();
+                        SceneView.RepaintAll();
+                    }
+                }
+            }
+
+            EditorGUILayout.HelpBox(
+                "左クリック: 制御点を追加\n" +
+                "ダブルクリック / Enter: カーブを確定\n" +
+                "右クリック / Backspace: 1点戻す（点がない時は削除）\n" +
+                "Esc: キャンセル\n" +
+                "※ 配置後に「配置モード OFF」にすると制御点をドラッグ編集できます",
+                MessageType.None);
+        }
+    }
+
     // =====================================================================
     // シーンビュー
     // =====================================================================
 
     void OnSceneGUI(SceneView sv)
     {
-        // 1〜8 キーでパレット切替
+        // 1〜8 キー・カーブ確定/取消キー
         HandleKeyboardShortcuts();
 
         if (!_active) return;
 
-        // マウス位置をワールド座標へ
-        var ray = HandleUtility.GUIPointToWorldRay(Event.current.mousePosition);
-        var mouseWorld = new Vector3(ray.origin.x, ray.origin.y, 0f);
+        // マウス位置を z=0 平面上のワールド座標へ変換
+        Vector3 mouseWorld = GetMouseWorldOnZ0(Event.current.mousePosition);
         mouseWorld = SnapToGrid(mouseWorld);
 
         // グリッドオーバーレイ
         if (_snapToGrid && _showGrid)
             DrawGridOverlay(sv, mouseWorld);
 
-        // 要素名ラベルを右上に表示
-        DrawSceneLabel(sv);
+        // HUD 描画（シーンクリックより先に処理し、HUD上のクリックは透過させない）
+        bool pointerOverHud = DrawSceneLabel(sv);
+        if (pointerOverHud && Event.current.type == EventType.MouseDown)
+            return;
 
         int cid = GUIUtility.GetControlID(FocusType.Passive);
+        if (Event.current.type == EventType.Layout && !Event.current.alt)
+            HandleUtility.AddDefaultControl(cid);
 
-        if (_dragMode)
-            HandleDragMode(sv, mouseWorld, cid);
-        else
-            HandleClickMode(sv, mouseWorld, cid);
+        switch (_placementMode)
+        {
+            case PlacementMode.DragRect:
+                HandleDragMode(sv, mouseWorld, cid);
+                break;
+            case PlacementMode.Click:
+                HandleClickMode(sv, mouseWorld, cid);
+                break;
+            case PlacementMode.Curve:
+                HandleCurveMode(sv, mouseWorld, cid);
+                break;
+        }
 
         sv.Repaint();
     }
 
-    // ── キーボードショートカット 1〜8 ──────────────────────────────
+    // ── キーボードショートカット 1〜8 / カーブ操作 ───────────────────
 
     void HandleKeyboardShortcuts()
     {
         var e = Event.current;
         if (e.type != EventType.KeyDown) return;
+
+        if (_active && _placementMode == PlacementMode.Curve)
+        {
+            if ((e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) && _curvePoints.Count >= 2)
+            {
+                ConfirmCurve();
+                Repaint();
+                e.Use();
+                return;
+            }
+            if (e.keyCode == KeyCode.Backspace && _curvePoints.Count > 0)
+            {
+                _curvePoints.RemoveAt(_curvePoints.Count - 1);
+                Repaint();
+                e.Use();
+                return;
+            }
+            if (e.keyCode == KeyCode.Escape && _curvePoints.Count > 0)
+            {
+                _curvePoints.Clear();
+                Repaint();
+                e.Use();
+                return;
+            }
+        }
+
         int key = -1;
         if (e.keyCode >= KeyCode.Alpha1 && e.keyCode <= KeyCode.Alpha8)
             key = e.keyCode - KeyCode.Alpha1;
@@ -347,6 +486,137 @@ public class StageEditorWindow : EditorWindow
             Repaint();
             e.Use();
         }
+    }
+
+    // ── カーブ配置モード ─────────────────────────────────────────────
+
+    void HandleCurveMode(SceneView sv, Vector3 mouse, int cid)
+    {
+        var e   = Event.current;
+        int idx = (int)_selected;
+        Color col = ElementColors[idx];
+        Vector2 mouse2D = new Vector2(mouse.x, mouse.y);
+
+        // 入力処理
+        switch (e.type)
+        {
+            case EventType.MouseDown when e.button == 0 && !e.alt:
+                GUIUtility.hotControl = cid;
+                if (e.clickCount >= 2 && _curvePoints.Count >= 2)
+                {
+                    if (Vector2.Distance(_curvePoints[_curvePoints.Count - 1], mouse2D) > 0.05f)
+                        _curvePoints.Add(mouse2D);
+                    ConfirmCurve();
+                    Repaint();
+                }
+                else if (_curvePoints.Count == 0 ||
+                         Vector2.Distance(_curvePoints[_curvePoints.Count - 1], mouse2D) > 0.01f)
+                {
+                    _curvePoints.Add(mouse2D);
+                    Repaint();
+                }
+                e.Use();
+                break;
+
+            case EventType.MouseUp when e.button == 0 && GUIUtility.hotControl == cid:
+                GUIUtility.hotControl = 0;
+                e.Use();
+                break;
+
+            case EventType.MouseDown when e.button == 1 && !e.alt:
+                if (_curvePoints.Count > 0)
+                {
+                    _curvePoints.RemoveAt(_curvePoints.Count - 1);
+                    Repaint();
+                }
+                else
+                {
+                    DeleteUnderMouse(mouse);
+                }
+                e.Use();
+                break;
+        }
+
+        // プレビュー描画
+        DrawCurvePreview(mouse2D, col);
+    }
+
+    void DrawCurvePreview(Vector2 mouse2D, Color col)
+    {
+        // カーソル位置の太さガイド円
+        Handles.color = new Color(col.r, col.g, col.b, 0.7f);
+        Handles.DrawWireDisc(mouse2D, Vector3.forward, _curveThickness * 0.5f);
+
+        var previewPoints = new List<Vector2>(_curvePoints);
+        if (previewPoints.Count == 0 || Vector2.Distance(previewPoints[previewPoints.Count - 1], mouse2D) > 0.01f)
+            previewPoints.Add(mouse2D);
+
+        if (previewPoints.Count >= 2)
+        {
+            bool isClosed = _curveClosedLoop && previewPoints.Count >= 3;
+            List<Vector2> centerPts = StageCurve.SampleCenterline(
+                previewPoints, _curveSegments, _curveSmooth, isClosed);
+
+            if (centerPts.Count >= 2)
+            {
+                StageCurve.BuildRibbonEdges(
+                    centerPts, _curveThickness, isClosed,
+                    out List<Vector2> upper, out List<Vector2> lower);
+
+                Color fillCol = new Color(col.r, col.g, col.b, 0.30f);
+                Handles.color = fillCol;
+
+                int segCount = isClosed ? centerPts.Count : centerPts.Count - 1;
+                for (int i = 0; i < segCount; i++)
+                {
+                    int next = (i + 1) % centerPts.Count;
+                    var quad = new Vector3[]
+                    {
+                        upper[i],
+                        upper[next],
+                        lower[next],
+                        lower[i]
+                    };
+                    Handles.DrawAAConvexPolygon(quad);
+                }
+
+                // 輪郭線
+                Handles.color = col;
+                for (int i = 0; i < segCount; i++)
+                {
+                    int next = (i + 1) % centerPts.Count;
+                    Handles.DrawLine(upper[i], upper[next]);
+                    Handles.DrawLine(lower[i], lower[next]);
+                }
+
+                if (!isClosed)
+                {
+                    Handles.DrawLine(upper[0], lower[0]);
+                    Handles.DrawLine(upper[centerPts.Count - 1], lower[centerPts.Count - 1]);
+                }
+            }
+        }
+
+        // 確定済み制御点のガイド線・番号
+        if (_curvePoints.Count > 0)
+        {
+            Handles.color = new Color(1f, 1f, 1f, 0.45f);
+            for (int i = 0; i < _curvePoints.Count - 1; i++)
+                Handles.DrawDottedLine(_curvePoints[i], _curvePoints[i + 1], 4f);
+            Handles.DrawDottedLine(_curvePoints[_curvePoints.Count - 1], mouse2D, 4f);
+
+            for (int i = 0; i < _curvePoints.Count; i++)
+            {
+                Vector3 pt = _curvePoints[i];
+                float r = HandleUtility.GetHandleSize(pt) * 0.08f;
+                Handles.color = Color.white;
+                Handles.DrawSolidDisc(pt, Vector3.forward, r);
+                Handles.Label(pt + Vector3.up * (r * 1.6f), i.ToString(),
+                    new GUIStyle(EditorStyles.boldLabel) { normal = { textColor = Color.white } });
+            }
+        }
+
+        Handles.color = Color.white;
     }
 
     // ── ドラッグモード ───────────────────────────────────────────────
@@ -479,12 +749,9 @@ public class StageEditorWindow : EditorWindow
             col2d.isTrigger = IsTrigger[idx];
         }
 
-        // タグ設定
+        // タグ・レイヤー設定
         TrySetTag(go, Tags[idx]);
-
-        // 破壊可能障害物は Layer 3
-        if (_selected == StageElementInfo.ElementType.Obstacle && _destroyable)
-            go.layer = 3;
+        ApplyElementLayer(go, _selected, _destroyable);
 
         // StageElementInfo をアタッチ
         var info = go.AddComponent<StageElementInfo>();
@@ -495,6 +762,60 @@ public class StageEditorWindow : EditorWindow
             Undo.SetTransformParent(go.transform, _stageParent, "re-parent");
 
         Undo.CollapseUndoOperations(undoGroup);
+        Selection.activeGameObject = go;
+        EditorUtility.SetDirty(go);
+    }
+
+    void ConfirmCurve()
+    {
+        if (_curvePoints.Count < 2) return;
+
+        int idx = (int)_selected;
+
+        Undo.SetCurrentGroupName($"カーブ配置: {ShortNames[idx]}");
+        int undoGroup = Undo.GetCurrentGroup();
+
+        // ピボットを平均座標（中心）に置く
+        Vector2 sum = Vector2.zero;
+        for (int i = 0; i < _curvePoints.Count; i++)
+            sum += _curvePoints[i];
+        Vector2 center2D = sum / _curvePoints.Count;
+
+        var localPoints = new List<Vector2>(_curvePoints.Count);
+        for (int i = 0; i < _curvePoints.Count; i++)
+            localPoints.Add(_curvePoints[i] - center2D);
+
+        var go = new GameObject($"{ShortNames[idx]}_Curve");
+        Undo.RegisterCreatedObjectUndo(go, "place curve");
+        go.transform.position = new Vector3(center2D.x, center2D.y, 0f);
+
+        var curve = go.AddComponent<StageCurve>();
+        curve.Configure(
+            localPoints,
+            _curveThickness,
+            _curveSegments,
+            _curveSmooth,
+            _curveClosedLoop,
+            ElementColors[idx]);
+
+        var col2d = go.GetComponent<PolygonCollider2D>();
+        if (col2d != null)
+            col2d.isTrigger = IsTrigger[idx];
+
+        // タグ・レイヤー設定（床・天井は WhiteCourse）
+        TrySetTag(go, Tags[idx]);
+        ApplyElementLayer(go, _selected, _destroyable);
+
+        // StageElementInfo（矩形の一括プレハブ差し替え対象からは除外）
+        var info = go.AddComponent<StageElementInfo>();
+        info.elementType        = _selected;
+        info.excludeFromReplace = true;
+
+        if (_stageParent != null)
+            Undo.SetTransformParent(go.transform, _stageParent, "re-parent");
+
+        Undo.CollapseUndoOperations(undoGroup);
+        _curvePoints.Clear();
         Selection.activeGameObject = go;
         EditorUtility.SetDirty(go);
     }
@@ -523,7 +844,7 @@ public class StageEditorWindow : EditorWindow
 
     void ReplaceAllWithPrefabs()
     {
-        var elements = FindObjectsOfType<StageElementInfo>();
+        var elements = FindObjectsByType<StageElementInfo>(FindObjectsSortMode.None);
         int count    = 0;
 
         Undo.SetCurrentGroupName("一括プレハブ差し替え");
@@ -535,10 +856,12 @@ public class StageEditorWindow : EditorWindow
             int idx = (int)elem.elementType;
             if (_prefabs[idx] == null) continue;
 
-            var t      = elem.transform;
-            var pos    = t.position;
-            var scale  = t.localScale;
-            var parent = t.parent;
+            var t        = elem.transform;
+            var pos      = t.position;
+            var scale    = t.localScale;
+            var parent   = t.parent;
+            var elemType = elem.elementType;
+            bool wasDestroyable = elem.gameObject.layer == 3;
 
             Undo.DestroyObjectImmediate(elem.gameObject);
 
@@ -546,6 +869,7 @@ public class StageEditorWindow : EditorWindow
             Undo.RegisterCreatedObjectUndo(newGo, "replace");
             newGo.transform.position   = pos;
             newGo.transform.localScale = scale;
+            ApplyElementLayer(newGo, elemType, wasDestroyable);
             if (parent != null)
                 Undo.SetTransformParent(newGo.transform, parent, "re-parent");
             count++;
@@ -592,11 +916,12 @@ public class StageEditorWindow : EditorWindow
     // ユーティリティ
     // =====================================================================
 
-    void DrawSceneLabel(SceneView sv)
+    bool DrawSceneLabel(SceneView sv)
     {
         int idx   = (int)_selected;
         Color col = ElementColors[idx];
         Handles.BeginGUI();
+
         var style = new GUIStyle(GUI.skin.box)
         {
             fontSize  = 12,
@@ -604,10 +929,63 @@ public class StageEditorWindow : EditorWindow
             alignment = TextAnchor.MiddleCenter,
             normal    = { textColor = col }
         };
-        string mode = _dragMode ? "ドラッグ" : "クリック";
-        string text = $"[ステージエディタ]  {ShortNames[idx]}  |  {mode}配置  |  右クリック=削除";
-        GUI.Box(new Rect(8, 8, 480, 24), text, style);
+
+        string mode = PlacementModeLabels[(int)_placementMode];
+        string hint = _placementMode == PlacementMode.Curve
+            ? (_curvePoints.Count > 0 ? $"頂点:{_curvePoints.Count} | ダブルクリック/Enter=確定 | 右クリック=1点戻す" : "クリックで頂点追加 | 右クリック=削除")
+            : "右クリック=削除";
+        string text = $"[ステージエディタ]  {ShortNames[idx]}  |  {mode}  |  {hint}";
+
+        var hudRect = new Rect(8, 8, 560, 24);
+        GUI.Box(hudRect, text, style);
+
+        bool pointerOverHud = hudRect.Contains(Event.current.mousePosition);
+
+        if (_placementMode == PlacementMode.Curve && _curvePoints.Count > 0)
+        {
+            var barRect = new Rect(8, 36, 330, 24);
+            pointerOverHud |= barRect.Contains(Event.current.mousePosition);
+
+            GUILayout.BeginArea(barRect);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                GUI.enabled = _curvePoints.Count >= 2;
+                if (GUILayout.Button("確定 (Enter)", GUILayout.Height(22)))
+                {
+                    ConfirmCurve();
+                    Repaint();
+                }
+                GUI.enabled = true;
+
+                if (GUILayout.Button("1点戻す", GUILayout.Height(22)))
+                {
+                    _curvePoints.RemoveAt(_curvePoints.Count - 1);
+                    Repaint();
+                }
+
+                if (GUILayout.Button("キャンセル", GUILayout.Height(22)))
+                {
+                    _curvePoints.Clear();
+                    Repaint();
+                }
+            }
+            GUILayout.EndArea();
+        }
+
         Handles.EndGUI();
+        return pointerOverHud;
+    }
+
+    static Vector3 GetMouseWorldOnZ0(Vector2 guiMousePos)
+    {
+        var ray = HandleUtility.GUIPointToWorldRay(guiMousePos);
+        var plane = new Plane(Vector3.forward, Vector3.zero);
+        if (plane.Raycast(ray, out float enter))
+        {
+            Vector3 hit = ray.GetPoint(enter);
+            return new Vector3(hit.x, hit.y, 0f);
+        }
+        return new Vector3(ray.origin.x, ray.origin.y, 0f);
     }
 
     void DrawRect(Vector3 center, Vector2 size, Color fill, Color outline)
@@ -641,14 +1019,31 @@ public class StageEditorWindow : EditorWindow
         return go.transform;
     }
 
+    static void ApplyElementLayer(GameObject go, StageElementInfo.ElementType type, bool destroyableObstacle)
+    {
+        if (type == StageElementInfo.ElementType.Floor ||
+            type == StageElementInfo.ElementType.Ceiling)
+        {
+            int whiteCourseLayer = LayerMask.NameToLayer("WhiteCourse");
+            if (whiteCourseLayer >= 0)
+                go.layer = whiteCourseLayer;
+            else
+                Debug.LogWarning("[StageEditor] \"WhiteCourse\" レイヤーが見つかりません。「タグ・レイヤー確認」ボタンを押してください。");
+            return;
+        }
+
+        if (type == StageElementInfo.ElementType.Obstacle && destroyableObstacle)
+            go.layer = 3;
+    }
+
     static void TrySetTag(GameObject go, string tag)
     {
         try   { go.tag = tag; }
-        catch { Debug.LogWarning($"[StageEditor] タグ \"{tag}\" が存在しません。「タグ再確認」ボタンを押してください。"); }
+        catch { Debug.LogWarning($"[StageEditor] タグ \"{tag}\" が存在しません。「タグ・レイヤー確認」ボタンを押してください。"); }
     }
 
     // =====================================================================
-    // 必要なタグを自動追加
+    // 必要なタグ・レイヤーを自動追加
     // =====================================================================
 
     static readonly string[] RequiredTags =
@@ -656,13 +1051,14 @@ public class StageEditorWindow : EditorWindow
         "Wall", "Enemy", "GravityGate", "Boost", "CheckPoint", "Death"
     };
 
-    static void EnsureRequiredTags()
+    static void EnsureRequiredTagsAndLayers()
     {
         var tagManagerAssets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset");
         if (tagManagerAssets == null || tagManagerAssets.Length == 0) return;
 
         var tagManager = new SerializedObject(tagManagerAssets[0]);
         var tagsProp   = tagManager.FindProperty("tags");
+        var layersProp = tagManager.FindProperty("layers");
 
         bool changed = false;
         foreach (var required in RequiredTags)
@@ -679,6 +1075,21 @@ public class StageEditorWindow : EditorWindow
                 tagsProp.GetArrayElementAtIndex(tagsProp.arraySize - 1).stringValue = required;
                 changed = true;
                 Debug.Log($"[StageEditor] タグ \"{required}\" を追加しました。");
+            }
+        }
+
+        if (layersProp != null && LayerMask.NameToLayer("WhiteCourse") < 0)
+        {
+            for (int i = 8; i < layersProp.arraySize; i++)
+            {
+                var elem = layersProp.GetArrayElementAtIndex(i);
+                if (string.IsNullOrEmpty(elem.stringValue))
+                {
+                    elem.stringValue = "WhiteCourse";
+                    changed = true;
+                    Debug.Log($"[StageEditor] レイヤー {i} に \"WhiteCourse\" を追加しました。");
+                    break;
+                }
             }
         }
 
