@@ -12,6 +12,7 @@ TagManager:
   - Death
   - Goal
   - DimentionGate
+  - Enemy
   layers:
   - Default
   - TransparentFX

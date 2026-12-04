@@ -53,8 +53,13 @@ public class PlayerMove_3D : MonoBehaviour
     [Header("ゲージの変数")]
     [SerializeField] int HP = 100;
     [SerializeField] int MaxHP = 100;
-    [SerializeField] int BoostGage = 100;
-    [SerializeField] int MaxBoost = 100;
+    [SerializeField] float BoostGage = 100;
+    [SerializeField] float MaxBoost = 100;
+
+    [Header("UI")]
+    [SerializeField] bool UIOn = false;
+    [SerializeField]Scrollbar HPbar;
+    [SerializeField] Scrollbar ENbar;
     
 
     void Start()
@@ -76,6 +81,11 @@ public class PlayerMove_3D : MonoBehaviour
     void Update()
     {
         //if (OnMove) Move();
+        if (UIOn) 
+        {
+            HPbar.size = (float)HP / MaxHP;
+            ENbar.size = BoostGage / MaxBoost;
+        }
     }
 
     private void FixedUpdate()
@@ -87,7 +97,7 @@ public class PlayerMove_3D : MonoBehaviour
     {
 
         if (BoostGage < MaxBoost)
-            BoostGage++;
+            BoostGage += 0.2f;
 
         if (Input.GetKeyDown(KeyCode.Q) && BoostGage >= 40)
         {
@@ -195,7 +205,7 @@ public class PlayerMove_3D : MonoBehaviour
             rb.position = InitTrans;
             tf.rotation = Quaternion.identity;
         }
-        else if (Input.GetKeyDown(KeyCode.Space))
+        else if (Input.GetKeyDown(KeyCode.Space)&&BoostGage>10)
         {
             if (IsGravityCTR)
             {
@@ -208,18 +218,26 @@ public class PlayerMove_3D : MonoBehaviour
                     JUMP = false;
                 //1段ジャンプ
                 //JUMP = false;
+                BoostGage -= 10;
                 jump_move = 1;
+                jump_count = 0;
                 jump_y = (Gravity.GravityDirection.y * Gravity.GravityPower) / (jump_buf/-40);
             }
         }
         if (jump_move == 1)
         {
             jump_count++;
+            float j = 0;
             if (Input.GetKey(KeyCode.Space))
             {
-                jump_y += (Gravity.GravityDirection.y * Gravity.GravityPower) / (jump_buf*-1);
+                j = 1f;
             }
-            if (Input.GetKeyUp(KeyCode.Space) || jump_count == 30)
+            else
+            {
+                j = 3f;
+            }
+            jump_y += (Gravity.GravityDirection.y * Gravity.GravityPower) / (jump_buf * -j);
+            if (jump_count == 25)
             {
                 jump_count = 0;
                 jump_move = 2;
@@ -260,6 +278,7 @@ public class PlayerMove_3D : MonoBehaviour
     {
         Debug.Log("重力反転！");
         Gravity.ReverseGravity();
+        BoostGage -= 10;
         // FollowOffset・TargetOffsetを変更
         for (int i = 0; i < Cameratargets.Length; i++)
         {
