@@ -320,6 +320,14 @@ public class PlayerMove_2D : MonoBehaviour
 
         if (courseDetector.IsGrounded)
         {
+            // 着地した瞬間は、進行方向を着地時の実際の速度に合わせる。
+            // 天井面から落下して床に着地した時に、機体だけ左向き（進行方向と逆）に
+            // なる不具合の対策。後退中（moveSpeed < 0）は向きと速度が逆で正常なので対象外。
+            if (!wasGroundedOnCourse && moveSpeed >= 0f)
+            {
+                courseDetector.AlignForwardToVelocity(MachineRb.linearVelocity);
+            }
+
             // コースに再接地した瞬間にジャンプ状態をリセット
             if (!wasGroundedOnCourse && !JUMP)
             {
