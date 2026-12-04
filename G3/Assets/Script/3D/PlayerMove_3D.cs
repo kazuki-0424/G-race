@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 using Unity.Cinemachine;
+using UnityEngine.SceneManagement;
 
 [RequireComponent (typeof(Rigidbody))]
 public class PlayerMove_3D : MonoBehaviour
@@ -307,6 +308,15 @@ public class PlayerMove_3D : MonoBehaviour
             Destroy(collision.gameObject);
             speed -= maxspeed * 0.5f;
             HP -= 30;
+        }
+        else if (collision.gameObject.tag == "DimentionGate")
+        {
+            DimentionChange dimention = collision.GetComponent<DimentionChange>();
+            if (dimention != null)
+            {
+                Debug.Log("モード切替！");
+                SceneManager.LoadScene("Racing_2D");
+            }
         }
     }
 
