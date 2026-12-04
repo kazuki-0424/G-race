@@ -4116,6 +4116,7 @@ GameObject:
   - component: {fileID: 1133074516}
   - component: {fileID: 1133074519}
   - component: {fileID: 1133074520}
+  - component: {fileID: 1133074522}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -4291,6 +4292,21 @@ MonoBehaviour:
   followX: 1
   followY: 0
   followZ: 1
+--- !u!114 &1133074522
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1133074515}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9664026eb357cc143b3a2f11d168b114, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  playerRb: {fileID: 235328213}
+  maxSize: 6.5
+  boostThreshold: 5.1
 --- !u!1 &1164619140
 GameObject:
   m_ObjectHideFlags: 0
