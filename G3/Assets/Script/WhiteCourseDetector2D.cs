@@ -64,14 +64,57 @@ public class WhiteCourseDetector2D : MonoBehaviour
         SetupContactFilter();
     }
 
+    // 接線の向き（進行方向）のキャッシュ。重力反転ではリセットしない
+    private Vector2 tangentCache = Vector2.right;
+
     /// <summary>
-    /// 現在の法線と重力符号から、コース表面に沿った接線方向（右方向を正）を返す
+    /// 現在の法線から、コース表面に沿った接線方向（進行方向）を返す
     /// </summary>
     public Vector2 GetTangent(int gravitySign)
     {
-        float sign = gravitySign >= 0 ? 1f : -1f;
+        // 空中では接線を更新しない（最後に接地していた接線を維持する）。
+        // 空中は SmoothedNormal が defaultUp へ補間される途中で、落下前の法線と
+        // 正反対の向きを経由して大きさがほぼ0になる瞬間があり、そこから接線を
+        // 計算すると向きが不安定になり、着地時に進行方向が反転してしまうため。
+        // （例：天井面から落下して床に着地すると、機体が左向きになる）
+        if (!IsGrounded) return tangentCache;
+
         Vector2 n = SmoothedNormal.sqrMagnitude > 0.0001f ? SmoothedNormal.normalized : Vector2.up;
-        return new Vector2(n.y, -n.x) * sign;
+        Vector2 tangent = new Vector2(n.y, -n.x);
+        if (tangent.sqrMagnitude < 0.0001f) return tangentCache;
+
+        // 接線の向きは重力符号では決めず、前回の接線との連続性で決める。
+        // 従来は接線に gravitySign を掛けていたため、法線が下向きのコース
+        // （ループ上面・天井側の面）を左向きに進んでいる時に重力を反転すると、
+        // 法線は変わらないのに接線だけが180度反転し、速度と機体の向き
+        // （X方向）まで反転してしまっていた。
+        if (Vector2.Dot(tangent, tangentCache) < 0f)
+            tangent = -tangent;
+        tangentCache = tangent;
+        return tangent;
+    }
+
+    /// <summary>
+    /// 進行方向のキャッシュを初期方向（右向き）へ戻す。リスポーン・リセット専用で、
+    /// 重力反転時には呼ばないこと（呼ぶと進行方向がリセットされてしまう）
+    /// </summary>
+    public void ResetForwardDirection()
+    {
+        tangentCache = Vector2.right;
+    }
+
+    /// <summary>
+    /// 着地した瞬間に、進行方向を実際の速度（着地時の移動方向）へ合わせる。
+    /// 天井面→床のように法線が180度違う面へ着地しても、接線の向きが
+    /// 移動方向と食い違って機体が後ろ向きになるのを防ぐための保険。
+    /// X成分が小さい場合（壁面など）は何もしない。
+    /// </summary>
+    public void AlignForwardToVelocity(Vector2 velocity)
+    {
+        if (Mathf.Abs(velocity.x) < 0.1f) return;
+        if (Mathf.Abs(tangentCache.x) < 0.1f) return;
+        if (Mathf.Sign(tangentCache.x) != Mathf.Sign(velocity.x))
+            tangentCache = -tangentCache;
     }
 
     /// <summary>
