@@ -64,14 +64,36 @@ public class WhiteCourseDetector2D : MonoBehaviour
         SetupContactFilter();
     }
 
+    // 接線の向き（進行方向）のキャッシュ。重力反転ではリセットしない
+    private Vector2 tangentCache = Vector2.right;
+
     /// <summary>
-    /// 現在の法線と重力符号から、コース表面に沿った接線方向（右方向を正）を返す
+    /// 現在の法線から、コース表面に沿った接線方向（進行方向）を返す
     /// </summary>
     public Vector2 GetTangent(int gravitySign)
     {
-        float sign = gravitySign >= 0 ? 1f : -1f;
         Vector2 n = SmoothedNormal.sqrMagnitude > 0.0001f ? SmoothedNormal.normalized : Vector2.up;
-        return new Vector2(n.y, -n.x) * sign;
+        Vector2 tangent = new Vector2(n.y, -n.x);
+        if (tangent.sqrMagnitude < 0.0001f) return tangentCache;
+
+        // 接線の向きは重力符号では決めず、前回の接線との連続性で決める。
+        // 従来は接線に gravitySign を掛けていたため、法線が下向きのコース
+        // （ループ上面・天井側の面）を左向きに進んでいる時に重力を反転すると、
+        // 法線は変わらないのに接線だけが180度反転し、速度と機体の向き
+        // （X方向）まで反転してしまっていた。
+        if (Vector2.Dot(tangent, tangentCache) < 0f)
+            tangent = -tangent;
+        tangentCache = tangent;
+        return tangent;
+    }
+
+    /// <summary>
+    /// 進行方向のキャッシュを初期方向（右向き）へ戻す。リスポーン・リセット専用で、
+    /// 重力反転時には呼ばないこと（呼ぶと進行方向がリセットされてしまう）
+    /// </summary>
+    public void ResetForwardDirection()
+    {
+        tangentCache = Vector2.right;
     }
 
     /// <summary>

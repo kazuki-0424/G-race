@@ -359,8 +359,15 @@ public class PlayerMove_2D : MonoBehaviour
                 jump_y = Mathf.Max(0f, normalVelocity);
             }
 
-            // 空中ではコースへ強制引き寄せせず、通常の空中移動を行う
-            Vector2 airHorizontal = Vector2.right * moveSpeed;
+            // 空中ではコースへ強制引き寄せせず、通常の空中移動を行う。
+            // 水平方向は常に右固定にせず、コース接線のX成分（＝直前までの進行方向）を
+            // 維持する。従来は Vector2.right * moveSpeed だったため、左向きに進んで
+            // いる時に重力反転で空中へ出ると、右向きへ戻されてしまっていた。
+            Vector2 airTangent = courseDetector.GetTangent(Gravity_y);
+            float airDirX = Mathf.Abs(airTangent.x) > 0.001f
+                ? airTangent.x
+                : (lastGroundedTangentVelocity.x >= 0f ? 1f : -1f);
+            Vector2 airHorizontal = Vector2.right * airDirX * moveSpeed;
             Vector2 airVertical = worldUpDir * normalVelocity;
             MachineRb.linearVelocity = airHorizontal + airVertical;
         }
@@ -419,7 +426,11 @@ public class PlayerMove_2D : MonoBehaviour
         Gravity_y = 1;
 
         if (courseDetector != null)
+        {
             courseDetector.ResetState(Gravity_y);
+            // 進行方向のキャッシュはリスポーン時のみ初期化する（重力反転時は維持）
+            courseDetector.ResetForwardDirection();
+        }
 
         Boost_Gage = Boost_Max;
         Speed = 0f;
@@ -438,11 +449,25 @@ public class PlayerMove_2D : MonoBehaviour
         jump_count = 0;
         jump_y = 0f;
 
+        Gravity_y *= -1;
+
+        // 見た目の上下反転は「ワールド空間で上下（Y方向）だけ」を反転させる。
+        // localScale.y を無条件に反転すると、機体が180度回転して左向きに
+        // 進んでいる状態ではワールドのX方向まで反転して見える。
+        // 反転後の目標の上方向（新しい重力と逆向き）と、現在の見た目の
+        // ワールド上方向を比べ、食い違う場合だけ localScale.y を反転する。
         Transform visualTarget = VisualTransform != null ? VisualTransform : MachinePos;
         Vector3 scale = visualTarget.localScale;
-        visualTarget.localScale = new Vector3(scale.x, -scale.y, scale.z);
-
-        Gravity_y *= -1;
+        float visualAngleRad = visualTarget.localEulerAngles.z * Mathf.Deg2Rad;
+        float scaleYSign = scale.y >= 0f ? 1f : -1f;
+        Vector2 currentWorldUp = new Vector2(
+            -Mathf.Sin(visualAngleRad) * scaleYSign,
+            Mathf.Cos(visualAngleRad) * scaleYSign);
+        Vector2 desiredWorldUp = Gravity_y >= 0 ? Vector2.up : Vector2.down;
+        if (Vector2.Dot(currentWorldUp, desiredWorldUp) < 0f)
+        {
+            visualTarget.localScale = new Vector3(scale.x, -scale.y, scale.z);
+        }
         // 重力反転直後は現在のコースから切り離し、反対側への瞬間移動を防ぐ
         detachTimer = gravityFlipDetachTime;
         normalVelocity = 0f;
