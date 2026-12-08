@@ -17,6 +17,9 @@ public class WhiteCourseDetector2D : MonoBehaviour
     [Tooltip("空中でコース着地を判定する距離（大きすぎると空中で吸い付きます）")]
     [SerializeField] private float airCheckDistance = 0.18f;
 
+    [Tooltip("空中で「下側にあるコース」を探して姿勢制御に使う距離")]
+    [SerializeField] private float airAttitudeCheckDistance = 4f;
+
     [Tooltip("進行方向前方の急斜面・曲面を先読み検出する距離")]
     [SerializeField] private float forwardCheckDistance = 0.65f;
 
@@ -51,6 +54,12 @@ public class WhiteCourseDetector2D : MonoBehaviour
 
     /// <summary>現在接地している白いコースのCollider2D</summary>
     public Collider2D GroundCollider { get; private set; }
+
+    /// <summary>空中で自機の下側（重力方向）に検出した白いコースの法線</summary>
+    public Vector2 BelowSurfaceNormal { get; private set; } = Vector2.up;
+
+    /// <summary>空中で下側に白いコースを検出できているか</summary>
+    public bool HasBelowSurface { get; private set; }
 
     void Awake()
     {
@@ -122,6 +131,18 @@ public class WhiteCourseDetector2D : MonoBehaviour
     /// </summary>
     public float GetTargetAngle(int gravitySign)
     {
+        // 空中でも、下側にあるコース（WhiteCourse）に沿った姿勢にする。
+        // カーブでジャンプした時に機体の向きが変わらずコースから外れる対策。
+        // 向き（左右）は接地時の進行方向キャッシュと連続する方を選ぶ。
+        if (!IsGrounded && HasBelowSurface)
+        {
+            Vector2 n = BelowSurfaceNormal.sqrMagnitude > 0.0001f ? BelowSurfaceNormal.normalized : Vector2.up;
+            Vector2 belowTangent = new Vector2(n.y, -n.x);
+            if (belowTangent.sqrMagnitude > 0.0001f && Vector2.Dot(belowTangent, tangentCache) < 0f)
+                belowTangent = -belowTangent;
+            return Mathf.Atan2(belowTangent.y, belowTangent.x) * Mathf.Rad2Deg;
+        }
+
         Vector2 tangent = GetTangent(gravitySign);
         return Mathf.Atan2(tangent.y, tangent.x) * Mathf.Rad2Deg;
     }
@@ -136,6 +157,8 @@ public class WhiteCourseDetector2D : MonoBehaviour
         GroundCollider = null;
         SurfaceNormal = defaultUp;
         SmoothedNormal = defaultUp;
+        BelowSurfaceNormal = defaultUp;
+        HasBelowSurface = false;
         hasCachedContact = false;
         cachedContactCollider = null;
     }
@@ -158,24 +181,29 @@ public class WhiteCourseDetector2D : MonoBehaviour
         Vector2 worldGravityDir = gravitySign >= 0 ? Vector2.down : Vector2.up;
         Vector2 defaultUp = -worldGravityDir;
 
+        GetColliderGeometry(playerCollider, playerTransform, out Vector2 center, out float halfLength, out float halfHeight);
+
         if (suppressGroundSnap)
         {
             IsGrounded = false;
             GroundCollider = null;
             SurfaceNormal = defaultUp;
+            // 重力反転直後も、下側のコースに沿った姿勢制御は継続する
+            UpdateBelowSurface(center, halfHeight, worldGravityDir);
+            Vector2 airTarget = HasBelowSurface ? BelowSurfaceNormal : defaultUp;
             SmoothedNormal = Vector2.Lerp(
                 SmoothedNormal,
-                defaultUp,
+                airTarget,
                 Mathf.Clamp01(Time.fixedDeltaTime * airNormalResetSpeed)).normalized;
             hasCachedContact = false;
             return;
         }
 
-        GetColliderGeometry(playerCollider, playerTransform, out Vector2 center, out float halfLength, out float halfHeight);
-
         Vector2 currentTangent = GetTangent(gravitySign);
         Vector2 castDir = IsGrounded ? -SmoothedNormal.normalized : worldGravityDir;
-        float checkDist = halfHeight + (IsGrounded ? groundCheckDistance : airCheckDistance);
+        // 高速時は1フレームの移動量ぶん接地判定距離を伸ばし、凸カーブで表面を見失わないようにする
+        float speedExtend = Mathf.Abs(currentForwardSpeed) * Time.fixedDeltaTime * 1.5f;
+        float checkDist = halfHeight + (IsGrounded ? groundCheckDistance + speedExtend : airCheckDistance);
 
         // 進行方向の先読みレイキャスト（接地中に急な上り斜面・曲面を滑らかに捉える）
         bool hasForwardHit = false;
@@ -230,6 +258,7 @@ public class WhiteCourseDetector2D : MonoBehaviour
             IsGrounded = true;
             GroundCollider = hitCollider;
             hasCachedContact = false;
+            HasBelowSurface = false;
             return;
         }
 
@@ -244,6 +273,7 @@ public class WhiteCourseDetector2D : MonoBehaviour
             IsGrounded = true;
             GroundCollider = cachedContactCollider;
             hasCachedContact = false;
+            HasBelowSurface = false;
             return;
         }
 
@@ -251,11 +281,37 @@ public class WhiteCourseDetector2D : MonoBehaviour
         IsGrounded = false;
         GroundCollider = null;
         SurfaceNormal = defaultUp;
+        // 空中でも下側のコースを探し、法線をそちらへ寄せる（姿勢制御用）
+        UpdateBelowSurface(center, halfHeight, worldGravityDir);
+        Vector2 airNormalTarget = HasBelowSurface ? BelowSurfaceNormal : defaultUp;
         SmoothedNormal = Vector2.Lerp(
             SmoothedNormal,
-            defaultUp,
+            airNormalTarget,
             Mathf.Clamp01(Time.fixedDeltaTime * airNormalResetSpeed)).normalized;
         hasCachedContact = false;
+    }
+
+    /// <summary>
+    /// 空中用：自機の下側（重力方向）にある白いコースを探し、その法線を保持する。
+    /// 姿勢制御（GetTargetAngle）と空中での法線補間に使う。
+    /// </summary>
+    private void UpdateBelowSurface(Vector2 center, float halfHeight, Vector2 worldGravityDir)
+    {
+        float dist = halfHeight + airAttitudeCheckDistance;
+        if (CastWhiteCourse(center, worldGravityDir, dist, Color.yellow, out RaycastHit2D hit) &&
+            hit.normal.sqrMagnitude > 0.0001f &&
+            Vector2.Dot(hit.normal.normalized, worldGravityDir) < -0.15f)
+        {
+            Vector2 hitNormal = hit.normal.normalized;
+            BelowSurfaceNormal = HasBelowSurface
+                ? Vector2.Lerp(BelowSurfaceNormal, hitNormal, Mathf.Clamp01(Time.fixedDeltaTime * normalSmoothSpeed)).normalized
+                : hitNormal;
+            HasBelowSurface = true;
+        }
+        else
+        {
+            HasBelowSurface = false;
+        }
     }
 
     void OnCollisionEnter2D(Collision2D collision)

@@ -25,6 +25,10 @@ public class PlayerMove_2D : MonoBehaviour
     [SerializeField] float surfaceGravity = 35f;
     [SerializeField] float maxFallSpeed = 30f;
     [SerializeField] float groundStickSpeed = 2.5f;
+    [Tooltip("高速走行時に地面へ吸着する強さの増加係数（|速度|×この値をgroundStickSpeedに加算）")]
+    [SerializeField] float speedStickFactor = 0.6f;
+    [Tooltip("ジャンプしていないのに地面から離れた場合、落下重力を強める最大倍率（最高速時にこの倍率、停止時は1倍）")]
+    [SerializeField] float airborneGravityBoostMax = 3f;
     [SerializeField] float gravityFlipDetachTime = 0.1f;
 
     [Header("エフェクト(色系)")]
@@ -343,8 +347,10 @@ public class PlayerMove_2D : MonoBehaviour
             jump_y = 0f;
 
             Vector2 tangentVel = tangent * moveSpeed;
-            // 段差や曲面で浮きすぎないよう法線方向へ軽く接地補助する
-            Vector2 stickVel = -normal * groundStickSpeed;
+            // 段差や曲面で浮きすぎないよう法線方向へ接地補助する。
+            // 高速になるほど吸着を強くし、カーブで速度を上げても地面から離れないようにする
+            float stickSpeed = groundStickSpeed + Mathf.Abs(moveSpeed) * speedStickFactor;
+            Vector2 stickVel = -normal * stickSpeed;
 
             MachineRb.linearVelocity = tangentVel + stickVel;
             lastGroundedTangentVelocity = tangentVel;
@@ -360,6 +366,18 @@ public class PlayerMove_2D : MonoBehaviour
             if (jump_move == 1)
             {
                 normalVelocity = jump_y;
+            }
+            else if (jump_move == 0)
+            {
+                // ジャンプしていないのに離れた（カーブで高速時に浮いた等）場合は
+                // 重力を速度に応じて強め、すぐに地面へ引き戻す。落下速度の上限も連動させる。
+                // ジャンプ後の落下（jump_move == 2）は通常の重力のままにする。
+                float speedRatio = Mathf.Clamp01(Mathf.Abs(moveSpeed) / Mathf.Max(1f, SpeedMax));
+                float gravityBoost = Mathf.Lerp(1f, airborneGravityBoostMax, speedRatio);
+                normalVelocity = Mathf.Max(
+                    normalVelocity - surfaceGravity * gravityBoost * Time.fixedDeltaTime,
+                    -maxFallSpeed * gravityBoost);
+                jump_y = Mathf.Max(0f, normalVelocity);
             }
             else
             {
