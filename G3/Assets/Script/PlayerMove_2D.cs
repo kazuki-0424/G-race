@@ -22,7 +22,6 @@ public class PlayerMove_2D : MonoBehaviour
     [SerializeField] Transform VisualTransform;
     [SerializeField] WhiteCourseDetector2D courseDetector;
     [SerializeField] float rotateSpeed = 720f;
-    [SerializeField] float surfaceGravity = 30f;
     [SerializeField] float maxFallSpeed = 30f;
     [SerializeField] float groundStickSpeed = 2.5f;
     [Tooltip("高速走行時に地面へ吸着する強さの増加係数（|速度|×この値をgroundStickSpeedに加算）")]
@@ -63,7 +62,10 @@ public class PlayerMove_2D : MonoBehaviour
 
     [Header("重力用")]
     [SerializeField] bool RespawnGravity = false;
-    [SerializeField] int Gravity_y = 1;
+    [Tooltip("重力の強さ（下向きがマイナス）。重力は (0, Gravity * G_On, 0) の速度としてスクリプトで再現する")]
+    public float Gravity = -30f;
+    [Tooltip("重力反転の状態（1 = 通常、-1 = 反転中）。Start時は必ず1")]
+    public int G_On = 1;
     [SerializeField] bool GRAVITY_CTR;
 
     [Header("ゴール用")]
@@ -128,6 +130,7 @@ public class PlayerMove_2D : MonoBehaviour
 
     void Start()
     {
+        G_On = 1; // 重力反転の状態は開始時必ず通常（1）
         if (goalTimeEvaluator == null)
         {
             goalTimeEvaluator = FindFirstObjectByType<GoalTimeEvaluator>();
@@ -139,6 +142,9 @@ public class PlayerMove_2D : MonoBehaviour
     void Update()
     {
         if (isGoal) return;
+
+        // スクリプトで再現する重力（Rigidbody2DのgravityScaleは使わない）
+        ApplyScriptGravity();
 
         if (MoveOn)
         {
@@ -181,6 +187,30 @@ public class PlayerMove_2D : MonoBehaviour
             Reset();
     }
 
+    // 重力の再現：Rigidbody2DのUseGravity（gravityScale）は使わず、
+    // 重力ベクトル (0, Gravity * G_On, 0) を LinearVelocity のY成分へ毎フレーム加算し、
+    // 疑似的に機体の下方向（重力方向）へ常に力を加える。
+    // FixedUpdate側の空中移動は、この速度の上下成分を取り出して合成する。
+    private void ApplyScriptGravity()
+    {
+        if (MachineRb == null) return;
+        if (!MoveOn || isGoal) return;
+
+        // ジャンプしていないのに地面から離れた場合は重力を強める（カーブ高速時の浮き対策）
+        float boost = 1f;
+        if (courseDetector != null && !courseDetector.IsGrounded && jump_move == 0 && detachTimer <= 0f)
+        {
+            float speedRatio = Mathf.Clamp01(Mathf.Abs(Speed + Boost) / Mathf.Max(1f, SpeedMax));
+            boost = Mathf.Lerp(1f, airborneGravityBoostMax, speedRatio);
+        }
+
+        Vector2 vel = MachineRb.linearVelocity;
+        vel.y += Gravity * G_On * boost * Time.deltaTime;
+        float fallCap = maxFallSpeed * boost;
+        vel.y = Mathf.Clamp(vel.y, -fallCap, fallCap);
+        MachineRb.linearVelocity = vel;
+    }
+
     private void FixedUpdate()
     {
         if (MachineRb == null) return;
@@ -206,7 +236,7 @@ public class PlayerMove_2D : MonoBehaviour
         courseDetector.UpdateDetection(
             machineCollider,
             MachinePos,
-            Gravity_y,
+            G_On,
             Speed + Boost,
             suppressGroundSnap);
 
@@ -268,7 +298,7 @@ public class PlayerMove_2D : MonoBehaviour
             jump_y = Mathf.Max(0f, normalVelocity);
 
             Vector2 vel = MachineRb.linearVelocity;
-            Vector2 upDir = Gravity_y >= 0 ? Vector2.up : Vector2.down;
+            Vector2 upDir = G_On >= 0 ? Vector2.up : Vector2.down;
             float upSpeed = Vector2.Dot(vel, upDir);
             if (upSpeed > 0f)
                 MachineRb.linearVelocity = vel - upDir * (upSpeed * (1f - jumpCutMultiplier));
@@ -318,7 +348,7 @@ public class PlayerMove_2D : MonoBehaviour
 
     private void ApplyCourseAlignedMovement()
     {
-        Vector2 worldGravityDir = Gravity_y >= 0 ? Vector2.down : Vector2.up;
+        Vector2 worldGravityDir = G_On >= 0 ? Vector2.down : Vector2.up;
         Vector2 worldUpDir = -worldGravityDir;
         float moveSpeed = Speed + Boost;
 
@@ -348,7 +378,7 @@ public class PlayerMove_2D : MonoBehaviour
                 jump_count = 0;
             }
 
-            Vector2 tangent = courseDetector.GetTangent(Gravity_y);
+            Vector2 tangent = courseDetector.GetTangent(G_On);
             Vector2 normal = courseDetector.SmoothedNormal;
 
             normalVelocity = 0f;
@@ -365,6 +395,11 @@ public class PlayerMove_2D : MonoBehaviour
         }
         else
         {
+            // 重力そのものは Update の ApplyScriptGravity() が LinearVelocity へ
+            // 加算済みなので、ここでは現在の速度の上下成分を取り出して使う。
+            // （以前ここで行っていた surfaceGravity による積算は廃止）
+            normalVelocity = Vector2.Dot(MachineRb.linearVelocity, worldUpDir);
+
             // コース端から飛び出した直後は斜面の勢いを引き継いで自然な放物線を描く
             // （ジャンプで離れた場合＝jump_move == 2 は対象外）
             if (wasGroundedOnCourse && jump_move != 2 && detachTimer <= 0f)
@@ -372,29 +407,13 @@ public class PlayerMove_2D : MonoBehaviour
                 normalVelocity = Vector2.Dot(lastGroundedTangentVelocity, worldUpDir);
             }
 
-            if (jump_move == 0)
-            {
-                // ジャンプしていないのに離れた（カーブで高速時に浮いた等）場合は
-                // 重力を速度に応じて強め、すぐに地面へ引き戻す。落下速度の上限も連動させる。
-                // ジャンプ後の落下（jump_move == 2）は通常の重力のままにする。
-                float speedRatio = Mathf.Clamp01(Mathf.Abs(moveSpeed) / Mathf.Max(1f, SpeedMax));
-                float gravityBoost = Mathf.Lerp(1f, airborneGravityBoostMax, speedRatio);
-                normalVelocity = Mathf.Max(
-                    normalVelocity - surfaceGravity * gravityBoost * Time.fixedDeltaTime,
-                    -maxFallSpeed * gravityBoost);
-                jump_y = Mathf.Max(0f, normalVelocity);
-            }
-            else
-            {
-                normalVelocity = Mathf.Max(normalVelocity - surfaceGravity * Time.fixedDeltaTime, -maxFallSpeed);
-                jump_y = Mathf.Max(0f, normalVelocity);
-            }
+            jump_y = Mathf.Max(0f, normalVelocity);
 
             // 空中ではコースへ強制引き寄せせず、通常の空中移動を行う。
             // 水平方向は常に右固定にせず、コース接線のX成分（＝直前までの進行方向）を
             // 維持する。従来は Vector2.right * moveSpeed だったため、左向きに進んで
             // いる時に重力反転で空中へ出ると、右向きへ戻されてしまっていた。
-            Vector2 airTangent = courseDetector.GetTangent(Gravity_y);
+            Vector2 airTangent = courseDetector.GetTangent(G_On);
             float airDirX = Mathf.Abs(airTangent.x) > 0.001f
                 ? airTangent.x
                 : (lastGroundedTangentVelocity.x >= 0f ? 1f : -1f);
@@ -406,7 +425,7 @@ public class PlayerMove_2D : MonoBehaviour
 
     private void UpdateMachineAngleFixed()
     {
-        float targetAngle = courseDetector.GetTargetAngle(Gravity_y);
+        float targetAngle = courseDetector.GetTargetAngle(G_On);
 
         if (VisualTransform != null)
         {
@@ -454,11 +473,11 @@ public class PlayerMove_2D : MonoBehaviour
         JUMP = true;
 
         GRAVITY_CTR = RespawnGravity;
-        Gravity_y = 1;
+        G_On = 1;
 
         if (courseDetector != null)
         {
-            courseDetector.ResetState(Gravity_y);
+            courseDetector.ResetState(G_On);
             // 進行方向のキャッシュはリスポーン時のみ初期化する（重力反転時は維持）
             courseDetector.ResetForwardDirection();
         }
@@ -482,9 +501,9 @@ public class PlayerMove_2D : MonoBehaviour
         // ジャンプ方向：接地中はコース表面の法線、空中では重力と逆向き
         Vector2 jumpUp = (courseDetector != null && courseDetector.IsGrounded)
             ? courseDetector.SmoothedNormal.normalized
-            : (Gravity_y >= 0 ? Vector2.up : Vector2.down);
+            : (G_On >= 0 ? Vector2.up : Vector2.down);
         if (jumpUp.sqrMagnitude < 0.0001f)
-            jumpUp = Gravity_y >= 0 ? Vector2.up : Vector2.down;
+            jumpUp = G_On >= 0 ? Vector2.up : Vector2.down;
 
         // 現在の速度のジャンプ方向成分だけを jumpPower に置き換え、LinearVelocityへ直接代入する
         Vector2 vel = MachineRb.linearVelocity;
@@ -492,7 +511,7 @@ public class PlayerMove_2D : MonoBehaviour
         MachineRb.linearVelocity = vel - jumpUp * upSpeed + jumpUp * jumpPower;
 
         // FixedUpdate側の空中合成（worldUpDir × normalVelocity）と状態を揃える
-        Vector2 worldUpDir = Gravity_y >= 0 ? Vector2.up : Vector2.down;
+        Vector2 worldUpDir = G_On >= 0 ? Vector2.up : Vector2.down;
         normalVelocity = jumpPower * Vector2.Dot(jumpUp, worldUpDir);
         jump_y = Mathf.Max(0f, normalVelocity);
         detachTimer = 0.06f;
@@ -508,32 +527,19 @@ public class PlayerMove_2D : MonoBehaviour
         jump_count = 0;
         jump_y = 0f;
 
-        Gravity_y *= -1;
-
-        // 見た目の上下反転は「ワールド空間で上下（Y方向）だけ」を反転させる。
-        // localScale.y を無条件に反転すると、機体が180度回転して左向きに
-        // 進んでいる状態ではワールドのX方向まで反転して見える。
-        // 反転後の目標の上方向（新しい重力と逆向き）と、現在の見た目の
-        // ワールド上方向を比べ、食い違う場合だけ localScale.y を反転する。
+        // 重力反転：状態 G_On と、機体サイズのYを -1 する
+        G_On *= -1;
         Transform visualTarget = VisualTransform != null ? VisualTransform : MachinePos;
         Vector3 scale = visualTarget.localScale;
-        float visualAngleRad = visualTarget.localEulerAngles.z * Mathf.Deg2Rad;
-        float scaleYSign = scale.y >= 0f ? 1f : -1f;
-        Vector2 currentWorldUp = new Vector2(
-            -Mathf.Sin(visualAngleRad) * scaleYSign,
-            Mathf.Cos(visualAngleRad) * scaleYSign);
-        Vector2 desiredWorldUp = Gravity_y >= 0 ? Vector2.up : Vector2.down;
-        if (Vector2.Dot(currentWorldUp, desiredWorldUp) < 0f)
-        {
-            visualTarget.localScale = new Vector3(scale.x, -scale.y, scale.z);
-        }
+        visualTarget.localScale = new Vector3(scale.x, -scale.y, scale.z);
+
         // 重力反転直後は現在のコースから切り離し、反対側への瞬間移動を防ぐ
         detachTimer = gravityFlipDetachTime;
         normalVelocity = 0f;
         wasGroundedOnCourse = false;
 
         if (courseDetector != null)
-            courseDetector.ResetState(Gravity_y);
+            courseDetector.ResetState(G_On);
     }
 
     private void BOOST()//ブースト
@@ -597,7 +603,7 @@ public class PlayerMove_2D : MonoBehaviour
             Debug.Log("重力操作切替");
             float a = (Speed + Boost > 0) ? 5.4f : -5.4f;
             Vector3 gateForward = (courseDetector != null && courseDetector.IsGrounded)
-                ? (Vector3)courseDetector.GetTangent(Gravity_y)
+                ? (Vector3)courseDetector.GetTangent(G_On)
                 : Vector3.right;
             MachinePos.position += gateForward * a;
             GRAVITY_CTR = !GRAVITY_CTR;

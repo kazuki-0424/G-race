@@ -919,7 +919,8 @@ MonoBehaviour:
   VisualTransform: {fileID: 0}
   courseDetector: {fileID: 0}
   rotateSpeed: 720
-  surfaceGravity: 30
+  Gravity: -30
+  G_On: 1
   maxFallSpeed: 30
   groundStickSpeed: 2.5
   gravityFlipDetachTime: 0.1
@@ -942,7 +943,6 @@ MonoBehaviour:
   RespawnCount: 0
   RespawnCT: 120
   RespawnGravity: 0
-  Gravity_y: 1
   GRAVITY_CTR: 0
   isGoal: 0
   GoalUI: {fileID: 1055797362}
