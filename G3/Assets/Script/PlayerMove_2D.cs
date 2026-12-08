@@ -22,7 +22,7 @@ public class PlayerMove_2D : MonoBehaviour
     [SerializeField] Transform VisualTransform;
     [SerializeField] WhiteCourseDetector2D courseDetector;
     [SerializeField] float rotateSpeed = 720f;
-    [SerializeField] float surfaceGravity = 35f;
+    [SerializeField] float surfaceGravity = 30f;
     [SerializeField] float maxFallSpeed = 30f;
     [SerializeField] float groundStickSpeed = 2.5f;
     [Tooltip("高速走行時に地面へ吸着する強さの増加係数（|速度|×この値をgroundStickSpeedに加算）")]

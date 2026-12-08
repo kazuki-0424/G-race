@@ -919,7 +919,7 @@ MonoBehaviour:
   VisualTransform: {fileID: 0}
   courseDetector: {fileID: 0}
   rotateSpeed: 720
-  surfaceGravity: 35
+  surfaceGravity: 30
   maxFallSpeed: 30
   groundStickSpeed: 2.5
   gravityFlipDetachTime: 0.1
