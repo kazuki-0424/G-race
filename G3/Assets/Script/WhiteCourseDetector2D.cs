@@ -18,7 +18,7 @@ public class WhiteCourseDetector2D : MonoBehaviour
     [SerializeField] private float airCheckDistance = 0.18f;
 
     [Tooltip("空中で「下側にあるコース」を探して姿勢制御に使う距離")]
-    [SerializeField] private float airAttitudeCheckDistance = 4f;
+    [SerializeField] private float airAttitudeCheckDistance = 1000f;
 
     [Tooltip("進行方向前方の急斜面・曲面を先読み検出する距離")]
     [SerializeField] private float forwardCheckDistance = 0.65f;
