@@ -117,6 +117,12 @@ public class PlayerMove_2D : MonoBehaviour
             MachineRb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
             MachineRb.constraints |= RigidbodyConstraints2D.FreezeRotation;
             MachineRb.gravityScale = 0f;
+
+            // 重心を自機の中心（Transform原点）に固定する。
+            // 既定の自動計算では Collider の重心が使われるが、Player の
+            // CapsuleCollider2D は Offset (1.37, 0.35) の分だけ先端（前方）寄りに
+            // ずれているため、重力や回転が先端についているように見えていた。
+            MachineRb.centerOfMass = Vector2.zero;
         }
     }
 
