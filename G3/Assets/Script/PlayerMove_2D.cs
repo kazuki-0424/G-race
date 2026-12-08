@@ -45,6 +45,10 @@ public class PlayerMove_2D : MonoBehaviour
     [SerializeField] int jump_move = 0;
     [SerializeField] int jump_count = 0;
     [SerializeField] float jump_y = 0;
+    [Tooltip("LinearVelocity方式ジャンプの初速（押した瞬間に速度へ直接代入する）")]
+    [SerializeField] float jumpPower = 12f;
+    [Tooltip("ジャンプボタンを離した時に上昇速度へ掛ける倍率（小さいほど低く跳ぶ）")]
+    [SerializeField] float jumpCutMultiplier = 0.45f;
 
     [Header("HP・ダメージ用")]
     [SerializeField] int hp = 100;
@@ -190,7 +194,7 @@ public class PlayerMove_2D : MonoBehaviour
 
         UpdateSpeedAndBoostFixed();
 
-        bool isRisingFromJump = (jump_move == 1) || (normalVelocity > 0.5f);
+        bool isRisingFromJump = normalVelocity > 0.5f;
         bool suppressGroundSnap = isRisingFromJump || (detachTimer > 0f);
 
         courseDetector.UpdateDetection(
@@ -236,7 +240,6 @@ public class PlayerMove_2D : MonoBehaviour
 
         // 重力反転・ジャンプ（LeftShift / Space対応）
         bool actionDown = Input.GetKeyDown(actionKey) || Input.GetKeyDown(altActionKey);
-        bool actionHeld = Input.GetKey(actionKey) || Input.GetKey(altActionKey);
         bool actionUp = Input.GetKeyUp(actionKey) || Input.GetKeyUp(altActionKey);
 
         if (actionDown)
@@ -247,31 +250,22 @@ public class PlayerMove_2D : MonoBehaviour
             }
             else if (JUMP)
             {
-                MachineColor = BoostColor;
-                // 2段ジャンプ
-                if (jump_move != 0)
-                    JUMP = false;
-                jump_move = 1;
-                jump_count = 0;
-                jump_y = 7.5f;
-                normalVelocity = jump_y;
-                detachTimer = 0.06f;
+                Jump();
             }
         }
 
-        if (jump_move == 1)
+        // ジャンプボタンを離したら上昇速度をカットして高さを調整する（LinearVelocity方式）
+        // 従来の「押しっぱなしで jump_y を加算し続ける」方式は廃止
+        if (actionUp && jump_move == 2 && normalVelocity > 0f)
         {
-            jump_count++;
-            if (actionHeld)
-            {
-                jump_y += 0.4f;
-                normalVelocity = jump_y;
-            }
-            if (actionUp || jump_count >= 15)
-            {
-                jump_count = 0;
-                jump_move = 2;
-            }
+            normalVelocity *= jumpCutMultiplier;
+            jump_y = Mathf.Max(0f, normalVelocity);
+
+            Vector2 vel = MachineRb.linearVelocity;
+            Vector2 upDir = Gravity_y >= 0 ? Vector2.up : Vector2.down;
+            float upSpeed = Vector2.Dot(vel, upDir);
+            if (upSpeed > 0f)
+                MachineRb.linearVelocity = vel - upDir * (upSpeed * (1f - jumpCutMultiplier));
         }
 
         // 色を元に戻す
@@ -340,6 +334,14 @@ public class PlayerMove_2D : MonoBehaviour
                 jump_count = 0;
             }
 
+            // 接地中はジャンプ状態を持ち越さない（LinearVelocity方式では jump_move == 2 が
+            // ジャンプ中を表すため、接地したら 0 に戻して次のジャンプ・斜面離脱判定を正しくする）
+            if (jump_move == 2)
+            {
+                jump_move = 0;
+                jump_count = 0;
+            }
+
             Vector2 tangent = courseDetector.GetTangent(Gravity_y);
             Vector2 normal = courseDetector.SmoothedNormal;
 
@@ -358,16 +360,13 @@ public class PlayerMove_2D : MonoBehaviour
         else
         {
             // コース端から飛び出した直後は斜面の勢いを引き継いで自然な放物線を描く
-            if (wasGroundedOnCourse && jump_move != 1 && detachTimer <= 0f)
+            // （ジャンプで離れた場合＝jump_move == 2 は対象外）
+            if (wasGroundedOnCourse && jump_move != 2 && detachTimer <= 0f)
             {
                 normalVelocity = Vector2.Dot(lastGroundedTangentVelocity, worldUpDir);
             }
 
-            if (jump_move == 1)
-            {
-                normalVelocity = jump_y;
-            }
-            else if (jump_move == 0)
+            if (jump_move == 0)
             {
                 // ジャンプしていないのに離れた（カーブで高速時に浮いた等）場合は
                 // 重力を速度に応じて強め、すぐに地面へ引き戻す。落下速度の上限も連動させる。
@@ -463,6 +462,34 @@ public class PlayerMove_2D : MonoBehaviour
         Boost = 0f;
         hp = hpmax;
         MachineColor = Color.green;
+    }
+
+    private void Jump()//ジャンプ（LinearVelocity方式）
+    {
+        MachineColor = BoostColor;
+        // 2段ジャンプの消費（従来通り：空中でもう一度押すとJUMPが切れる）
+        if (jump_move != 0)
+            JUMP = false;
+        jump_move = 2;
+        jump_count = 0;
+
+        // ジャンプ方向：接地中はコース表面の法線、空中では重力と逆向き
+        Vector2 jumpUp = (courseDetector != null && courseDetector.IsGrounded)
+            ? courseDetector.SmoothedNormal.normalized
+            : (Gravity_y >= 0 ? Vector2.up : Vector2.down);
+        if (jumpUp.sqrMagnitude < 0.0001f)
+            jumpUp = Gravity_y >= 0 ? Vector2.up : Vector2.down;
+
+        // 現在の速度のジャンプ方向成分だけを jumpPower に置き換え、LinearVelocityへ直接代入する
+        Vector2 vel = MachineRb.linearVelocity;
+        float upSpeed = Vector2.Dot(vel, jumpUp);
+        MachineRb.linearVelocity = vel - jumpUp * upSpeed + jumpUp * jumpPower;
+
+        // FixedUpdate側の空中合成（worldUpDir × normalVelocity）と状態を揃える
+        Vector2 worldUpDir = Gravity_y >= 0 ? Vector2.up : Vector2.down;
+        normalVelocity = jumpPower * Vector2.Dot(jumpUp, worldUpDir);
+        jump_y = Mathf.Max(0f, normalVelocity);
+        detachTimer = 0.06f;
     }
 
     private void GRAVITY()//重力反転
