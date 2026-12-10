@@ -1,0 +1,9 @@
+drive_mode,nominal_jump_x,original_result,fixed_result,fixed_jump_x,fixed_jump_speed,fixed_landing_x,fixed_landing_y,fixed_hp
+normal,-6,passed,passed,-5.7650,20.0000,10.1930,-34.4716,100
+normal,0,passed,passed,0.1468,20.0000,15.7512,-36.7328,100
+normal,6,fell,passed,6.0494,20.0000,20.7911,-39.9589,100
+normal,12,fell,passed,12.0379,20.0000,25.2355,-44.2803,100
+boost,-6,passed,passed,-5.8435,36.3993,15.3165,-36.5052,100
+boost,0,fell,passed,0.2143,30.3981,17.7267,-37.8723,100
+boost,6,fell,passed,6.2611,22.7966,21.0715,-40.1735,100
+boost,12,fell,passed,12.0998,20.0000,25.2778,-44.3313,100
