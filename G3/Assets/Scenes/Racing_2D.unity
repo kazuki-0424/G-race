@@ -931,10 +931,6 @@ MonoBehaviour:
   DamageColor: {r: 1, g: 0, b: 0, a: 1}
   actionKey: 304
   altActionKey: 32
-  JUMP: 1
-  jump_move: 0
-  jump_count: 0
-  jump_y: 0
   hp: 0
   hpmax: 100
   damage: 40
