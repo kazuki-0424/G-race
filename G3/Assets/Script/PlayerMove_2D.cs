@@ -1,5 +1,6 @@
 ﻿using UnityEngine;
 using UnityEngine.UI;
+using System.Collections.Generic;
 
 [RequireComponent(typeof(Rigidbody2D))]
 [RequireComponent(typeof(WhiteCourseDetector2D))]
@@ -40,6 +41,8 @@ public class PlayerMove_2D : MonoBehaviour
     [Header("アクションキー（重力反転）")]
     [SerializeField] KeyCode actionKey = KeyCode.LeftShift;
     [SerializeField] KeyCode altActionKey = KeyCode.Space;
+    [SerializeField] bool courseRelativeJump;
+    [SerializeField, Min(0f)] float courseJumpSpeed = 12f;
 
     [Header("HP・ダメージ用")]
     [SerializeField] int hp = 100;
@@ -54,6 +57,20 @@ public class PlayerMove_2D : MonoBehaviour
 
     [Header("重力用")]
     [SerializeField] bool RespawnGravity = false;
+    private int respawnGravitySign = 1;
+    private Vector2 respawnForward = Vector2.right;
+    private Vector2 respawnNormal;
+    private Collider2D respawnSurface;
+    private bool checkpointPending;
+    private readonly List<Collider2D> spawnOverlaps = new();
+    private readonly HashSet<Collider2D> ignoredSpawnGravityTriggers = new();
+    private readonly CourseJump2D courseJump = new();
+    private bool jumpRequested;
+    private bool freeJumpMomentum;
+    private Collider2D jumpLanding;
+    private Vector2 jumpLandingPosition;
+    private Vector2 jumpForward;
+    private Vector2 jumpNormal;
     [Tooltip("重力の強さ（下向きがマイナス）。重力は (0, Gravity * G_On, 0) の速度としてスクリプトで再現する")]
     public float Gravity = -30f;
     [Tooltip("重力反転の状態（1 = 通常、-1 = 反転中）。Start時は必ず1")]
@@ -134,9 +151,11 @@ public class PlayerMove_2D : MonoBehaviour
     void Update()
     {
         if (isGoal) return;
+        CaptureCheckpoint();
 
         // スクリプトで再現する重力（Rigidbody2DのgravityScaleは使わない）
-        ApplyScriptGravity();
+        if (!courseRelativeJump)
+            ApplyScriptGravity(Time.deltaTime);
 
         if (MoveOn)
         {
@@ -183,7 +202,7 @@ public class PlayerMove_2D : MonoBehaviour
     // 重力ベクトル (0, Gravity * G_On, 0) を LinearVelocity のY成分へ毎フレーム加算し、
     // 疑似的に機体の下方向（重力方向）へ常に力を加える。
     // FixedUpdate側の空中移動は、この速度の上下成分を取り出して合成する。
-    private void ApplyScriptGravity()
+    private void ApplyScriptGravity(float deltaTime)
     {
         if (MachineRb == null) return;
         if (!MoveOn || isGoal) return;
@@ -197,7 +216,7 @@ public class PlayerMove_2D : MonoBehaviour
         }
 
         Vector2 vel = MachineRb.linearVelocity;
-        vel.y += Gravity * G_On * boost * Time.deltaTime;
+        vel.y += Gravity * G_On * boost * deltaTime;
         float fallCap = maxFallSpeed * boost;
         vel.y = Mathf.Clamp(vel.y, -fallCap, fallCap);
         MachineRb.linearVelocity = vel;
@@ -206,6 +225,7 @@ public class PlayerMove_2D : MonoBehaviour
     private void FixedUpdate()
     {
         if (MachineRb == null) return;
+        CaptureCheckpoint();
 
         if (isGoal || !MoveOn)
         {
@@ -222,8 +242,54 @@ public class PlayerMove_2D : MonoBehaviour
 
         UpdateSpeedAndBoostFixed();
 
-        bool isRising = normalVelocity > 0.5f;
-        bool suppressGroundSnap = isRising || (detachTimer > 0f);
+        if (jumpLanding != null)
+        {
+            if ((MachineRb.position - jumpLandingPosition).sqrMagnitude < .16f)
+                courseDetector.ResumeFollowing(jumpLanding, jumpNormal, jumpForward);
+            jumpLanding = null;
+        }
+
+        if (jumpRequested)
+        {
+            jumpRequested = false;
+            if (courseDetector.IsGrounded && detachTimer <= 0f && !courseJump.Active)
+            {
+                freeJumpMomentum = false;
+                if (!courseJump.Begin(courseDetector.GroundCollider, MachineRb.position,
+                        courseDetector.SurfaceNormal, courseDetector.GetTangent(G_On), courseJumpSpeed))
+                {
+                    MachineRb.linearVelocity = courseDetector.GetTangent(G_On) * (Speed + Boost) +
+                        courseDetector.SurfaceNormal * courseJumpSpeed;
+                    courseDetector.ResetState(G_On);
+                    detachTimer = .06f;
+                    freeJumpMomentum = true;
+                }
+                else
+                {
+                    courseDetector.ResetState(G_On);
+                }
+            }
+        }
+        if (courseJump.Active)
+        {
+            wasGroundedOnCourse = false;
+            if (courseJump.Advance(Speed + Boost, Mathf.Abs(Gravity), Time.fixedDeltaTime,
+                    out var target, out jumpForward, out jumpNormal, out var velocity, out jumpLanding))
+            {
+                jumpLandingPosition = target;
+                MachineRb.MovePosition(target);
+                UpdateMachineAngleFixed(Mathf.Atan2(jumpForward.y, jumpForward.x) * Mathf.Rad2Deg);
+                return;
+            }
+            MachineRb.linearVelocity = velocity;
+            courseDetector.ResetState(G_On);
+            freeJumpMomentum = true;
+            detachTimer = Mathf.Max(detachTimer, .06f);
+        }
+        if (courseRelativeJump && !courseDetector.IsGrounded)
+            ApplyScriptGravity(Time.fixedDeltaTime);
+
+        bool suppressGroundSnap = detachTimer > 0f || (!courseRelativeJump && normalVelocity > .5f);
 
         courseDetector.UpdateDetection(
             machineCollider,
@@ -269,7 +335,14 @@ public class PlayerMove_2D : MonoBehaviour
         // 重力反転（LeftShift / Space対応）
         bool actionDown = Input.GetKeyDown(actionKey) || Input.GetKeyDown(altActionKey);
 
-        if (actionDown && GRAVITY_CTR)
+        if (courseRelativeJump)
+        {
+            if (Input.GetKeyDown(actionKey) && GRAVITY_CTR)
+                GRAVITY();
+            if (Input.GetKeyDown(altActionKey))
+                jumpRequested = true;
+        }
+        else if (actionDown && GRAVITY_CTR)
         {
             GRAVITY();
         }
@@ -324,6 +397,7 @@ public class PlayerMove_2D : MonoBehaviour
 
         if (courseDetector.IsGrounded)
         {
+            freeJumpMomentum = false;
             // 着地した瞬間は、進行方向を着地時の実際の速度に合わせる。
             // 天井面から落下して床に着地した時に、機体だけ左向き（進行方向と逆）に
             // なる不具合の対策。後退中（moveSpeed < 0）は向きと速度が逆で正常なので対象外。
@@ -346,7 +420,7 @@ public class PlayerMove_2D : MonoBehaviour
             MachineRb.linearVelocity = tangentVel + stickVel;
             lastGroundedTangentVelocity = tangentVel;
         }
-        else
+        else if (!freeJumpMomentum)
         {
             // 重力そのものは Update の ApplyScriptGravity() が LinearVelocity へ
             // 加算済みなので、ここでは現在の速度の上下成分を取り出して使う。
@@ -373,9 +447,9 @@ public class PlayerMove_2D : MonoBehaviour
         }
     }
 
-    private void UpdateMachineAngleFixed()
+    private void UpdateMachineAngleFixed(float? jumpAngle = null)
     {
-        float targetAngle = courseDetector.GetTargetAngle(G_On);
+        float targetAngle = jumpAngle ?? courseDetector.GetTargetAngle(G_On);
 
         if (VisualTransform != null)
         {
@@ -398,13 +472,23 @@ public class PlayerMove_2D : MonoBehaviour
 
     private void Respawn()//リスポーン
     {
+        courseJump.Cancel();
+        jumpLanding = null;
+        jumpRequested = false;
+        freeJumpMomentum = false;
         MoveOn = true;
         RespawnCount = 0;
         MachinePos.position = new Vector3(RespawnPos.x, RespawnPos.y, 0);
         MachinePos.rotation = Quaternion.identity;
+        MachineRb.position = RespawnPos;
+        MachineRb.rotation = 0f;
+        checkpointPending = false;
 
         Transform visualTarget = VisualTransform != null ? VisualTransform : MachinePos;
-        visualTarget.localScale = initialVisualScale;
+        G_On = respawnGravitySign;
+        var spawnScale = initialVisualScale;
+        spawnScale.y *= G_On;
+        visualTarget.localScale = spawnScale;
         visualTarget.localRotation = Quaternion.identity;
 
         // Rigidbody2Dの速度をリセット
@@ -419,13 +503,25 @@ public class PlayerMove_2D : MonoBehaviour
         lastGroundedTangentVelocity = Vector2.zero;
 
         GRAVITY_CTR = RespawnGravity;
-        G_On = 1;
 
         if (courseDetector != null)
         {
             courseDetector.ResetState(G_On);
             // 進行方向のキャッシュはリスポーン時のみ初期化する（重力反転時は維持）
-            courseDetector.ResetForwardDirection();
+            courseDetector.ResetForwardDirection(respawnForward);
+            if (respawnSurface != null && respawnSurface.isActiveAndEnabled)
+                courseDetector.ResumeFollowing(respawnSurface, respawnNormal, respawnForward);
+        }
+        ignoredSpawnGravityTriggers.Clear();
+        if (machineCollider != null)
+        {
+            Physics2D.SyncTransforms();
+            machineCollider.Overlap(new ContactFilter2D { useTriggers = true }, spawnOverlaps);
+            foreach (var overlap in spawnOverlaps)
+            {
+                if (overlap.isTrigger && (overlap.CompareTag("Gravity") || overlap.CompareTag("GravityGate")))
+                    ignoredSpawnGravityTriggers.Add(overlap);
+            }
         }
 
         Boost_Gage = Boost_Max;
@@ -437,6 +533,12 @@ public class PlayerMove_2D : MonoBehaviour
 
     private void GRAVITY()//重力反転
     {
+        if (courseJump.Active || jumpLanding != null)
+        {
+            courseJump.Cancel();
+            jumpLanding = null;
+            freeJumpMomentum = true;
+        }
         Debug.Log("重力反転！");
         AudioManager.Instance?.PlayGravity();
         MachineColor = GravityColor;
@@ -471,6 +573,9 @@ public class PlayerMove_2D : MonoBehaviour
         MachinePos.position = new Vector3(RespawnPos_First.x, RespawnPos_First.y, 0);
         RespawnPos = new Vector2(MachinePos.position.x, MachinePos.position.y);
         RespawnGravity = false;
+        respawnGravitySign = 1;
+        respawnForward = Vector2.right;
+        respawnSurface = null;
         Respawn();
     }
 
@@ -484,6 +589,13 @@ public class PlayerMove_2D : MonoBehaviour
 
         if (other.gameObject.CompareTag("Wall"))
         {
+            if (courseJump.Active || jumpLanding != null)
+            {
+                courseJump.Cancel();
+                jumpLanding = null;
+                courseDetector.ResetState(G_On);
+                freeJumpMomentum = true;
+            }
             AudioManager.Instance?.PlayCollision();
             Debug.Log("障害物激突");
             MachineColor = BoostColor;
@@ -497,6 +609,7 @@ public class PlayerMove_2D : MonoBehaviour
 
     void OnTriggerEnter2D(Collider2D other)
     {
+        if (ignoredSpawnGravityTriggers.Contains(other)) return;
         if (other.CompareTag("Boost"))
         {
             BOOST();
@@ -508,20 +621,20 @@ public class PlayerMove_2D : MonoBehaviour
         else if (other.CompareTag("GravityGate"))
         {
             Debug.Log("重力操作切替");
-            float a = (Speed + Boost > 0) ? 5.4f : -5.4f;
-            Vector3 gateForward = (courseDetector != null && courseDetector.IsGrounded)
-                ? (Vector3)courseDetector.GetTangent(G_On)
-                : Vector3.right;
-            MachinePos.position += gateForward * a;
+            float a = Mathf.Sign(Speed + Boost) * 5.4f;
+            Vector2 gateForward = (courseDetector != null && courseDetector.IsGrounded)
+                ? courseDetector.GetTangent(G_On)
+                : Vector2.right;
+            if (Mathf.Abs(Speed + Boost) > .001f && !courseJump.Active && jumpLanding == null)
+                MachineRb.position += gateForward * a;
             GRAVITY_CTR = !GRAVITY_CTR;
             MachineColor = new Color(1, 1, 0, 1);
         }
         else if (other.CompareTag("CheckPoint"))
         {
             Debug.Log("チェックポイント！");
-            RespawnPos = new Vector2(MachinePos.position.x, MachinePos.position.y);
             MachineColor = Color.green;
-            RespawnGravity = GRAVITY_CTR;
+            checkpointPending = true;
         }
         else if (other.CompareTag("Death"))
         {
@@ -534,10 +647,27 @@ public class PlayerMove_2D : MonoBehaviour
         }
     }
 
+    private void OnTriggerExit2D(Collider2D other) => ignoredSpawnGravityTriggers.Remove(other);
+
+    private void CaptureCheckpoint()
+    {
+        if (!checkpointPending) return;
+        checkpointPending = false;
+        RespawnPos = MachineRb.position;
+        RespawnGravity = GRAVITY_CTR;
+        respawnGravitySign = G_On;
+        respawnForward = courseJump.Active || jumpLanding != null
+            ? jumpForward : courseDetector.GetTangent(G_On);
+        respawnSurface = courseDetector.GroundCollider;
+        respawnNormal = courseDetector.SurfaceNormal;
+    }
+
     private void Goal()
     {
         if (isGoal) return;
         isGoal = true;
+        courseJump.Cancel();
+        jumpLanding = null;
         MoveOn = false;
         MachineRb.linearVelocity = Vector2.zero;
         MachineRb.angularVelocity = 0f;
