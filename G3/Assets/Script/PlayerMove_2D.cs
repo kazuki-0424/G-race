@@ -64,6 +64,7 @@ public class PlayerMove_2D : MonoBehaviour
     [SerializeField] bool isGoal = false;
     [SerializeField] GameObject GoalUI;
     [SerializeField] GoalTimeEvaluator goalTimeEvaluator;
+    [SerializeField] GameSceneManager gameSceneManager;
 
     [Header("UI")]
     [SerializeField] bool UION;
@@ -126,6 +127,10 @@ public class PlayerMove_2D : MonoBehaviour
         if (goalTimeEvaluator == null)
         {
             goalTimeEvaluator = FindFirstObjectByType<GoalTimeEvaluator>();
+        }
+        if (gameSceneManager == null)
+        {
+            gameSceneManager = FindFirstObjectByType<GameSceneManager>();
         }
         RespawnPos_First = new Vector2(MachinePos.position.x, MachinePos.position.y);
         Reset();
@@ -549,6 +554,14 @@ public class PlayerMove_2D : MonoBehaviour
         if (GoalUI != null)
         {
             GoalUI.SetActive(true);
+        }
+        if (gameSceneManager != null)
+        {
+            gameSceneManager.TransitionToResult();
+        }
+        else
+        {
+            Debug.LogWarning("GameSceneManagerが見つからないため、Resultシーンへ移行できません。");
         }
     }
 }

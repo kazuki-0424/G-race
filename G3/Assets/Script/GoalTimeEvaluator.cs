@@ -1,6 +1,7 @@
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
@@ -33,6 +34,14 @@ public class GoalTimeEvaluator : MonoBehaviour
     [SerializeField] private Text resultTimeTextLegacy;
     [SerializeField] private Text rankTextLegacy;
 
+    [Header("リザルトシーン表示設定")]
+    [Tooltip("リザルトタイム・ランクを表示するシーン名")]
+    [SerializeField] private string resultSceneName = "Result";
+    [Tooltip("Resultシーンで参照が未設定のときに自動検索するタイム表示オブジェクト名")]
+    [SerializeField] private string resultTimeObjectName = "ResultTimeText";
+    [Tooltip("Resultシーンで参照が未設定のときに自動検索するランク表示オブジェクト名")]
+    [SerializeField] private string rankObjectName = "RankText";
+
     [Header("ゴール評価時イベント（任意）")]
     [SerializeField] private UnityEvent<string, float> onGoalEvaluated;
 
@@ -40,6 +49,8 @@ public class GoalTimeEvaluator : MonoBehaviour
     private bool isRunning = false;
     private bool hasEvaluated = false;
     private bool initialized = false;
+
+    public static GoalTimeEvaluator Instance { get; private set; }
 
     /// <summary>現在の経過時間（秒）</summary>
     public float ElapsedTime => elapsedTime;
@@ -50,12 +61,32 @@ public class GoalTimeEvaluator : MonoBehaviour
     /// <summary>計測中かどうか</summary>
     public bool IsRunning => isRunning;
 
-    void Start()
+    void Awake()
     {
+        if (Instance != null && Instance != this)
+        {
+            Instance.AdoptResultUIReferences(this);
+            Destroy(gameObject);
+            return;
+        }
+
+        Instance = this;
+        DontDestroyOnLoad(this.gameObject);
+
         if (!initialized)
         {
             ResetTimer();
         }
+    }
+
+    void OnEnable()
+    {
+        SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    void OnDisable()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
     }
 
     void Update()
@@ -88,11 +119,17 @@ public class GoalTimeEvaluator : MonoBehaviour
         CurrentRank = EvaluateRank(elapsedTime);
 
         string formattedTime = FormatTime(elapsedTime);
-        Color rankColor = GetRankColor(CurrentRank);
 
         UpdateTimerDisplay();
-        SetText(resultTimeTextTMP, resultTimeTextLegacy, formattedTime);
-        SetText(rankTextTMP, rankTextLegacy, CurrentRank, rankColor);
+
+        if (IsResultScene())
+        {
+            DisplayResultUI();
+        }
+        else
+        {
+            ClearResultUI();
+        }
 
         Debug.Log($"ゴール！ タイム: {elapsedTime:F2}秒 ({formattedTime}) / ランク: {CurrentRank}");
         onGoalEvaluated?.Invoke(CurrentRank, elapsedTime);
@@ -112,6 +149,99 @@ public class GoalTimeEvaluator : MonoBehaviour
         isRunning = autoStart;
 
         UpdateTimerDisplay();
+        ClearResultUI();
+    }
+
+    /// <summary>
+    /// リザルト画面用のUI参照を外部から登録し、Resultシーン中であれば即時反映する
+    /// </summary>
+    public void BindResultUI(TMP_Text timeTMP, TMP_Text rankTMP, Text timeLegacy = null, Text rankLegacy = null)
+    {
+        if (timeTMP != null) resultTimeTextTMP = timeTMP;
+        if (rankTMP != null) rankTextTMP = rankTMP;
+        if (timeLegacy != null) resultTimeTextLegacy = timeLegacy;
+        if (rankLegacy != null) rankTextLegacy = rankLegacy;
+
+        if (IsResultScene() && hasEvaluated)
+        {
+            DisplayResultUI();
+        }
+        else
+        {
+            ClearResultUI();
+        }
+    }
+
+    private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        if (scene.name == resultSceneName)
+        {
+            TryBindResultUIFromScene();
+            if (hasEvaluated)
+            {
+                DisplayResultUI();
+            }
+        }
+        else
+        {
+            ClearResultUI();
+        }
+    }
+
+    private bool IsResultScene()
+    {
+        return SceneManager.GetActiveScene().name == resultSceneName;
+    }
+
+    private void AdoptResultUIReferences(GoalTimeEvaluator other)
+    {
+        if (other == null) return;
+
+        if (other.resultTimeTextTMP != null) resultTimeTextTMP = other.resultTimeTextTMP;
+        if (other.rankTextTMP != null) rankTextTMP = other.rankTextTMP;
+        if (other.resultTimeTextLegacy != null) resultTimeTextLegacy = other.resultTimeTextLegacy;
+        if (other.rankTextLegacy != null) rankTextLegacy = other.rankTextLegacy;
+
+        if (IsResultScene() && hasEvaluated)
+        {
+            DisplayResultUI();
+        }
+    }
+
+    private void TryBindResultUIFromScene()
+    {
+        if (resultTimeTextTMP == null && resultTimeTextLegacy == null && !string.IsNullOrEmpty(resultTimeObjectName))
+        {
+            GameObject timeObj = GameObject.Find(resultTimeObjectName);
+            if (timeObj != null)
+            {
+                resultTimeTextTMP = timeObj.GetComponent<TMP_Text>();
+                resultTimeTextLegacy = timeObj.GetComponent<Text>();
+            }
+        }
+
+        if (rankTextTMP == null && rankTextLegacy == null && !string.IsNullOrEmpty(rankObjectName))
+        {
+            GameObject rankObj = GameObject.Find(rankObjectName);
+            if (rankObj != null)
+            {
+                rankTextTMP = rankObj.GetComponent<TMP_Text>();
+                rankTextLegacy = rankObj.GetComponent<Text>();
+            }
+        }
+    }
+
+    private void DisplayResultUI()
+    {
+        string formattedTime = FormatTime(elapsedTime);
+        Color rankColor = GetRankColor(CurrentRank);
+
+        SetText(resultTimeTextTMP, resultTimeTextLegacy, formattedTime);
+        SetText(rankTextTMP, rankTextLegacy, CurrentRank, rankColor);
+    }
+
+    private void ClearResultUI()
+    {
         SetText(resultTimeTextTMP, resultTimeTextLegacy, string.Empty);
         SetText(rankTextTMP, rankTextLegacy, string.Empty);
     }
