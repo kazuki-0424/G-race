@@ -1,11 +1,12 @@
 using JetBrains.Annotations;
 using System.Security.Cryptography;
+using Unity.Cinemachine;
 using Unity.XR.Oculus.Input;
 using UnityEngine;
+using UnityEngine.Audio;
 using UnityEngine.Rendering;
-using UnityEngine.UI;
-using Unity.Cinemachine;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 [RequireComponent (typeof(Rigidbody))]
 public class PlayerMove_3D : MonoBehaviour
@@ -61,7 +62,19 @@ public class PlayerMove_3D : MonoBehaviour
     [SerializeField] bool UIOn = false;
     [SerializeField]Scrollbar HPbar;
     [SerializeField] Scrollbar ENbar;
-    
+    [SerializeField] Image FocusLine;
+
+    [Header("SE")]
+    [SerializeField] AudioSource WalkSE;
+    [SerializeField] AudioSource SE;
+    [SerializeField] AudioClip[] SE_clip;
+
+    [Header("エフェクト管理")]
+    [SerializeField] Transform FlameSize;
+    [SerializeField] Transform FlareSize;
+    [SerializeField] Transform[] WheelEffects;
+    [SerializeField] int MAXWE = 60;
+    [SerializeField] int WE = 0;//車輪エフェクトの大きさ変更用
 
     void Start()
     {
@@ -86,6 +99,36 @@ public class PlayerMove_3D : MonoBehaviour
         {
             HPbar.size = (float)HP / MaxHP;
             ENbar.size = BoostGage / MaxBoost;
+            FocusLine.color = 
+                new Color(FocusLine.color.r,FocusLine.color.g,FocusLine.color.b,
+                boost/maxspeed);
+        }
+        if (FlameSize != null && FlareSize != null)
+        {
+            if (speed != 0)
+            {
+                FlameSize.localScale = new Vector3(
+                    (speed-DriftSpeedDebuf) / maxspeed + boost / maxspeed + 0.2f,
+                    (speed-DriftSpeedDebuf) / maxspeed + boost / maxspeed + 0.2f,
+                    (speed - DriftSpeedDebuf) / maxspeed + boost / maxspeed + 0.2f);
+                FlareSize.localScale = new Vector3(
+                    FlameSize.localScale.x / 2,
+                    FlameSize.localScale.y / 2,
+                    FlameSize.localScale.z / 2);
+            }
+            else
+            {
+                FlameSize.localScale = new Vector3(0, 0, 0);
+                FlareSize.localScale = new Vector3(0, 0, 0);
+            }
+            if (WheelEffects != null)
+            {
+                for (int i = 0; i < WheelEffects.Length; i++)
+                {
+                    WheelEffects[i].localScale = new Vector3(
+                        (float)(MAXWE + WE) / 60, (float)(MAXWE + WE) / 60, (float)(MAXWE + WE) / 60);
+                }
+            }
         }
     }
 
@@ -96,12 +139,15 @@ public class PlayerMove_3D : MonoBehaviour
 
     private void Move()
     {
-
+        if (WE != 0) WE -= 2;
+        if (WalkSE != null)
+            WalkSE.volume = (speed + boost - DriftSpeedDebuf) / maxspeed / 2;
         if (BoostGage < MaxBoost)
             BoostGage += 0.2f;
 
         if (Input.GetKeyDown(KeyCode.Q) && BoostGage >= 40)
         {
+            SEplay(0);
             BoostGage -= 40;
             boost += 5;
         }
@@ -140,6 +186,7 @@ public class PlayerMove_3D : MonoBehaviour
             {
                 if (DriftCount > DriftCount_Low)
                 {
+                    SEplay(0);
                     boost = (float)DriftCount / DriftCount_Low * 2;
                 }
                 DriftCount = 0;
@@ -208,6 +255,7 @@ public class PlayerMove_3D : MonoBehaviour
         }
         else if (Input.GetKeyDown(KeyCode.Space)&&BoostGage>10)
         {
+            WE = MAXWE * 2;
             if (IsGravityCTR)
             {
                 GRAVITY();
@@ -275,10 +323,18 @@ public class PlayerMove_3D : MonoBehaviour
         }
     }
 
+    public void SEplay(int a)
+    {
+        SE.PlayOneShot(SE_clip[a]);
+    }
+
     void GRAVITY()
     {
         Debug.Log("重力反転！");
+        SEplay(1);
         Gravity.ReverseGravity();
+        tf.localScale = 
+            new Vector3(tf.localScale.x, -tf.localScale.y, tf.localScale.z);
         BoostGage -= 10;
         // FollowOffset・TargetOffsetを変更
         for (int i = 0; i < Cameratargets.Length; i++)
@@ -305,6 +361,7 @@ public class PlayerMove_3D : MonoBehaviour
         else if (collision.gameObject.tag == "Wall")
         {
             Debug.Log("ダメージ！");
+            SEplay(2);
             Destroy(collision.gameObject);
             speed -= maxspeed * 0.5f;
             HP -= 30;
@@ -315,7 +372,7 @@ public class PlayerMove_3D : MonoBehaviour
             if (dimention != null)
             {
                 Debug.Log("モード切替！");
-                SceneManager.LoadScene("Racing_2D");
+                SceneManager.LoadScene(dimention.SceneName);
             }
         }
     }
