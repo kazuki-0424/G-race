@@ -1375,7 +1375,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 47f4f50d28471e041aa5bad2d21fdad4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  NextSceneName: Racing_2D
+  NextSceneName: Racing_2D_corse
 --- !u!4 &1914339261
 Transform:
   m_ObjectHideFlags: 0
