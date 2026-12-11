@@ -251,6 +251,7 @@ public class PlayerMove_3D : MonoBehaviour
         if (Input.GetKeyDown(KeyCode.R))
         {
             rb.position = InitTrans;
+            rb.linearVelocity = new Vector3(0, 0, 0);
             tf.rotation = Quaternion.identity;
         }
         else if (Input.GetKeyDown(KeyCode.Space)&&BoostGage>10)
