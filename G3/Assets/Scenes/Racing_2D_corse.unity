@@ -3666,6 +3666,8 @@ MonoBehaviour:
   DamageColor: {r: 1, g: 0, b: 0, a: 1}
   actionKey: 304
   altActionKey: 32
+  courseRelativeJump: 1
+  courseJumpSpeed: 12
   hp: 0
   hpmax: 100
   damage: 40

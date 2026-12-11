@@ -107,9 +107,19 @@ public class WhiteCourseDetector2D : MonoBehaviour
     /// 進行方向のキャッシュを初期方向（右向き）へ戻す。リスポーン・リセット専用で、
     /// 重力反転時には呼ばないこと（呼ぶと進行方向がリセットされてしまう）
     /// </summary>
-    public void ResetForwardDirection()
+    public void ResetForwardDirection(Vector2 direction)
     {
-        tangentCache = Vector2.right;
+        tangentCache = direction.sqrMagnitude > .0001f ? direction.normalized : Vector2.right;
+    }
+
+    public void ResumeFollowing(Collider2D surface, Vector2 normal, Vector2 forward)
+    {
+        ResetForwardDirection(forward);
+        GroundCollider = surface;
+        SurfaceNormal = normal;
+        SmoothedNormal = normal;
+        IsGrounded = true;
+        HasBelowSurface = false;
     }
 
     /// <summary>
