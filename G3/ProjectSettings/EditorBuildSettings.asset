@@ -8,9 +8,12 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/Title.unity
     guid: e827cdcee1b4f814cbd3083eee811695
+<<<<<<< HEAD
+=======
   - enabled: 1
     path: Assets/Scenes/Racing_2D_corse.unity
     guid: c8538bfe5c379a1428a4174b481636dc
+>>>>>>> c3ab2e75e57f159db565fa79c019b02762da2ef3
   - enabled: 0
     path: Assets/Scenes/Racing_2D.unity
     guid: 59d02c58f8f148144b9970508751a2e2
