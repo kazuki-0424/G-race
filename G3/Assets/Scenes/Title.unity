@@ -846,19 +846,7 @@ MonoBehaviour:
   m_TargetGraphic: {fileID: 585106213}
   m_OnClick:
     m_PersistentCalls:
-      m_Calls:
-      - m_Target: {fileID: 1914339260}
-        m_TargetAssemblyTypeName: TitleSceneManager, Assembly-CSharp
-        m_MethodName: StartGame
-        m_Mode: 1
-        m_Arguments:
-          m_ObjectArgument: {fileID: 0}
-          m_ObjectArgumentAssemblyTypeName: UnityEngine.Object, UnityEngine
-          m_IntArgument: 0
-          m_FloatArgument: 0
-          m_StringArgument: 
-          m_BoolArgument: 0
-        m_CallState: 2
+      m_Calls: []
 --- !u!114 &585106213
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1858,12 +1846,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 47f4f50d28471e041aa5bad2d21fdad4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-<<<<<<< HEAD
-  NextSceneName: Racing_2D
-  quitConfirmPanel: {fileID: 998120345}
-=======
   NextSceneName: Racing_2D_corse
->>>>>>> c3ab2e75e57f159db565fa79c019b02762da2ef3
+  quitConfirmPanel: {fileID: 998120345}
 --- !u!4 &1914339261
 Transform:
   m_ObjectHideFlags: 0
