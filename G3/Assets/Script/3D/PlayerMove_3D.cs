@@ -60,8 +60,8 @@ public class PlayerMove_3D : MonoBehaviour
 
     [Header("UI")]
     [SerializeField] bool UIOn = false;
-    [SerializeField]Scrollbar HPbar;
-    [SerializeField] Scrollbar ENbar;
+    [SerializeField] Image HPbar;
+    [SerializeField] Image ENbar;
     [SerializeField] Image FocusLine;
 
     [Header("SE")]
@@ -97,8 +97,8 @@ public class PlayerMove_3D : MonoBehaviour
         //if (OnMove) Move();
         if (UIOn) 
         {
-            HPbar.size = (float)HP / MaxHP;
-            ENbar.size = BoostGage / MaxBoost;
+            HPbar.fillAmount = (float)HP / MaxHP;
+            ENbar.fillAmount = BoostGage / MaxBoost * 0.6f; 
             FocusLine.color = 
                 new Color(FocusLine.color.r,FocusLine.color.g,FocusLine.color.b,
                 boost/maxspeed);
