@@ -2412,17 +2412,6 @@ Light:
   m_LightUnit: 1
   m_LuxAtDistance: 1
   m_EnableSpotReflector: 1
---- !u!114 &312672862 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 4531893426447508489, guid: 3f473541640e5da4eb60b2571f155375, type: 3}
-  m_PrefabInstance: {fileID: 2013379910200285222}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
 --- !u!4 &331119338 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 4559080999636468818, guid: bc142210df3ec4545a4e3e1f21e00da7, type: 3}
@@ -4361,17 +4350,6 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: 8342159127421523248, guid: d0e90d53b534fdf4582394541cd2f47d, type: 3}
---- !u!114 &800637242 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 7704277592215818842, guid: 3f473541640e5da4eb60b2571f155375, type: 3}
-  m_PrefabInstance: {fileID: 2013379910200285222}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
 --- !u!1 &807872856
 GameObject:
   m_ObjectHideFlags: 0
@@ -4484,6 +4462,10 @@ PrefabInstance:
     - target: {fileID: 919132149155446097, guid: ea59b2b89e2a1ec43a36630cbfb01cf7, type: 3}
       propertyPath: m_Name
       value: Machine0
+      objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: ea59b2b89e2a1ec43a36630cbfb01cf7, type: 3}
+      propertyPath: m_TagString
+      value: Player
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -5589,10 +5571,6 @@ MonoBehaviour:
   MaxHP: 100
   BoostGage: 100
   MaxBoost: 100
-  UIOn: 1
-  HPbar: {fileID: 312672862}
-  ENbar: {fileID: 800637242}
-  FocusLine: {fileID: 1179174777}
   WalkSE: {fileID: 1304110777}
   SE: {fileID: 2006420743}
   SE_clip:
@@ -6185,10 +6163,6 @@ MonoBehaviour:
   MaxHP: 100
   BoostGage: 100
   MaxBoost: 100
-  UIOn: 0
-  HPbar: {fileID: 0}
-  ENbar: {fileID: 0}
-  FocusLine: {fileID: 0}
   WalkSE: {fileID: 0}
   SE: {fileID: 0}
   SE_clip: []
@@ -6468,9 +6442,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4e67dd50ee874fa43b07476a8cbf0b25, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  GoPosition: {x: 95.31, y: -2, z: 0}
+  GoPosition: {x: 23, y: -99.55395, z: 0}
   GoRotation: {x: 0, y: 0, z: 0}
-  SceneName: Racing_2D
+  GoScale: {x: 0.3, y: -0.3, z: 0.3}
+  SceneName: Racing_2D_corse
 --- !u!1001 &1137245841
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -11913,17 +11888,25 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 2039881611}
     m_Modifications:
+    - target: {fileID: 482059596748712082, guid: 3f473541640e5da4eb60b2571f155375, type: 3}
+      propertyPath: Player3D
+      value: 
+      objectReference: {fileID: 972260987}
+    - target: {fileID: 482059596748712082, guid: 3f473541640e5da4eb60b2571f155375, type: 3}
+      propertyPath: FocusLine
+      value: 
+      objectReference: {fileID: 1179174777}
     - target: {fileID: 4328927137918928302, guid: 3f473541640e5da4eb60b2571f155375, type: 3}
       propertyPath: m_Name
       value: Gage
       objectReference: {fileID: 0}
     - target: {fileID: 5110049155679342129, guid: 3f473541640e5da4eb60b2571f155375, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -637
+      value: -538.6
       objectReference: {fileID: 0}
     - target: {fileID: 5110049155679342129, guid: 3f473541640e5da4eb60b2571f155375, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 432
+      value: 389
       objectReference: {fileID: 0}
     - target: {fileID: 5110049155679342129, guid: 3f473541640e5da4eb60b2571f155375, type: 3}
       propertyPath: m_LocalPosition.z

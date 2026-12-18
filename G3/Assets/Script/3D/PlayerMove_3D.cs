@@ -18,17 +18,17 @@ public class PlayerMove_3D : MonoBehaviour
     [SerializeField] float moveSpeed = 3f;
     [SerializeField] float turnSpeed = 100f;
     private Rigidbody rb;
-    private Transform tf;
+    private Transform MachinePos;
 
     [Space]
-    [SerializeField] float boost = 0f;
-    [SerializeField] float speed = 1f;
-    [SerializeField] float maxspeed = 5;
+    [SerializeField] public float boost = 0f;
+    [SerializeField] public float speed = 1f;
+    [SerializeField] public float maxspeed = 5;
 
     [Header("ドリフト系の変数")]
     bool isDriftingInput;
     [SerializeField] bool isDrifting = false;
-    [SerializeField] float DriftSpeedDebuf = 0;
+    [SerializeField] public float DriftSpeedDebuf = 0;
     [SerializeField] float DriftSpeedMax= 0;
     [SerializeField] int DriftCount = 0;
     [SerializeField] int DriftCount_Low = 60;
@@ -53,16 +53,11 @@ public class PlayerMove_3D : MonoBehaviour
     [SerializeField] Vector3 InitTrans;
 
     [Header("ゲージの変数")]
-    [SerializeField] int HP = 100;
-    [SerializeField] int MaxHP = 100;
-    [SerializeField] float BoostGage = 100;
-    [SerializeField] float MaxBoost = 100;
+    [SerializeField] public int HP = 100;
+    [SerializeField] public int MaxHP = 100;
+    [SerializeField] public float BoostGage = 100;
+    [SerializeField] public float MaxBoost = 100;
 
-    [Header("UI")]
-    [SerializeField] bool UIOn = false;
-    [SerializeField] Image HPbar;
-    [SerializeField] Image ENbar;
-    [SerializeField] Image FocusLine;
 
     [Header("SE")]
     [SerializeField] AudioSource WalkSE;
@@ -82,8 +77,26 @@ public class PlayerMove_3D : MonoBehaviour
         QualitySettings.vSyncCount = 0;
         Application.targetFrameRate = 60;
 
-        tf = GetComponent<Transform>();
-        rb = GetComponent<Rigidbody>();
+        MachinePos = GetComponent<Transform>();
+        rb = GetComponent<Rigidbody>();if (PlayerData.Change)
+        {
+
+            MachinePos.position = PlayerData.ChangePosition;
+            MachinePos.rotation = PlayerData.ChangeRotation;
+            MachinePos.localScale = PlayerData.ChangeScale;
+
+            if (rb != null)
+            {
+                rb.position = PlayerData.ChangePosition;
+                rb.linearVelocity = Vector3.zero;
+            }
+
+            PlayerData.Change = false;
+
+            Debug.Log("座標変更完了！");
+            Debug.Log("設定座標：" + PlayerData.ChangePosition);
+            Debug.Log("現在座標：" + MachinePos.position);
+        }
         IsGravityCTR = false;
         //CinemaFollow.FollowOffset.y = 2;
         //Rotator.TargetOffset.y = 1;
@@ -95,14 +108,6 @@ public class PlayerMove_3D : MonoBehaviour
     void Update()
     {
         //if (OnMove) Move();
-        if (UIOn) 
-        {
-            HPbar.fillAmount = (float)HP / MaxHP;
-            ENbar.fillAmount = BoostGage / MaxBoost * 0.6f; 
-            FocusLine.color = 
-                new Color(FocusLine.color.r,FocusLine.color.g,FocusLine.color.b,
-                boost/maxspeed);
-        }
         if (FlameSize != null && FlareSize != null)
         {
             if (speed != 0)
@@ -252,7 +257,7 @@ public class PlayerMove_3D : MonoBehaviour
         {
             rb.position = InitTrans;
             rb.linearVelocity = new Vector3(0, 0, 0);
-            tf.rotation = Quaternion.identity;
+            MachinePos.rotation = Quaternion.identity;
         }
         else if (Input.GetKeyDown(KeyCode.Space)&&BoostGage>10)
         {
@@ -334,8 +339,8 @@ public class PlayerMove_3D : MonoBehaviour
         Debug.Log("重力反転！");
         SEplay(1);
         Gravity.ReverseGravity();
-        tf.localScale = 
-            new Vector3(tf.localScale.x, -tf.localScale.y, tf.localScale.z);
+        MachinePos.localScale = 
+            new Vector3(MachinePos.localScale.x, -MachinePos.localScale.y, MachinePos.localScale.z);
         BoostGage -= 10;
         // FollowOffset・TargetOffsetを変更
         for (int i = 0; i < Cameratargets.Length; i++)

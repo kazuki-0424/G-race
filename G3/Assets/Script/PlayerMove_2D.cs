@@ -8,12 +8,12 @@ public class PlayerMove_2D : MonoBehaviour
     [Header("移動系")]
     [SerializeField] bool MoveOn = true;
     [SerializeField] float SpeedBuf = 0.2f;
-    [SerializeField] float SpeedMax = 20f;
-    [SerializeField] float Speed;
-    [SerializeField] float Boost = 0f;
-    [SerializeField] int Boost_Max = 1200;
+    [SerializeField] public float SpeedMax = 20f;
+    [SerializeField] public float Speed;
+    [SerializeField] public float Boost = 0f;
+    [SerializeField] public int Boost_Max = 1200;
     [SerializeField] int Boost_Cost = 240;
-    [SerializeField] int Boost_Gage = 0;
+    [SerializeField] public int Boost_Gage = 0;
     [SerializeField] Transform MachinePos;
     [SerializeField] Rigidbody2D MachineRb;
 
@@ -42,8 +42,8 @@ public class PlayerMove_2D : MonoBehaviour
     [SerializeField] KeyCode altActionKey = KeyCode.Space;
 
     [Header("HP・ダメージ用")]
-    [SerializeField] int hp = 100;
-    [SerializeField] int hpmax = 100;
+    [SerializeField] public int hp = 100;
+    [SerializeField] public int hpmax = 100;
     [SerializeField] int damage = 40;
 
     [Header("リスポーン・リセット用")]
@@ -131,6 +131,26 @@ public class PlayerMove_2D : MonoBehaviour
         if (gameSceneManager == null)
         {
             gameSceneManager = FindFirstObjectByType<GameSceneManager>();
+        }if (PlayerData.Change)
+        {
+            Rigidbody2D rb = MachinePos.GetComponent<Rigidbody2D>();
+
+            MachinePos.position = PlayerData.ChangePosition;
+            MachinePos.rotation = PlayerData.ChangeRotation;
+            MachinePos.localScale = PlayerData.ChangeScale;
+
+            if (rb != null)
+            {
+                rb.position = PlayerData.ChangePosition;
+                rb.linearVelocity = Vector2.zero;
+                rb.angularVelocity = 0f;
+            }
+
+            PlayerData.Change = false;
+
+            Debug.Log("座標変更完了！");
+            Debug.Log("設定座標：" + PlayerData.ChangePosition);
+            Debug.Log("現在座標：" + MachinePos.position);
         }
         RespawnPos_First = new Vector2(MachinePos.position.x, MachinePos.position.y);
         Reset();
