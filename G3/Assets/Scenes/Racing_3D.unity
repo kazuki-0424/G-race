@@ -6444,7 +6444,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   GoPosition: {x: 23, y: -99.55395, z: 0}
   GoRotation: {x: 0, y: 0, z: 0}
-  GoScale: {x: 0.3, y: -0.3, z: 0.3}
+  GoScale: {x: 0.3, y: 0.3, z: 0.3}
+  GoGravity: 1
+  GoGRVCTR: 1
   SceneName: Racing_2D_corse
 --- !u!1001 &1137245841
 PrefabInstance:

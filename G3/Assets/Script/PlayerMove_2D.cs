@@ -131,7 +131,8 @@ public class PlayerMove_2D : MonoBehaviour
         if (gameSceneManager == null)
         {
             gameSceneManager = FindFirstObjectByType<GameSceneManager>();
-        }if (PlayerData.Change)
+        }
+        if (PlayerData.Change)
         {
             Rigidbody2D rb = MachinePos.GetComponent<Rigidbody2D>();
 
@@ -146,14 +147,24 @@ public class PlayerMove_2D : MonoBehaviour
                 rb.angularVelocity = 0f;
             }
 
-            PlayerData.Change = false;
+            GRAVITY_CTR = PlayerData.ChangeGravityControll;
 
             Debug.Log("座標変更完了！");
             Debug.Log("設定座標：" + PlayerData.ChangePosition);
             Debug.Log("現在座標：" + MachinePos.position);
+            RespawnPos_First = new Vector2(MachinePos.position.x, MachinePos.position.y);
         }
         RespawnPos_First = new Vector2(MachinePos.position.x, MachinePos.position.y);
         Reset();
+
+
+        if (PlayerData.ChangeGravity)
+        {
+            GRAVITY();
+
+        }
+        GRAVITY_CTR = PlayerData.ChangeGravityControll;
+        PlayerData.Change = false;
     }
 
     void Update()

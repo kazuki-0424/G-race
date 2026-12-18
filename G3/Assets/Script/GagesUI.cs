@@ -31,8 +31,8 @@ public class GagesUI : MonoBehaviour
         {
             if (Player2D != null)
             {
-                HPbar.fillAmount = Player2D.hp / Player2D.hpmax;
-                ENbar.fillAmount = Player2D.Boost_Gage / Player2D.Boost_Max * 0.6f;
+                HPbar.fillAmount = (float)(Player2D.hp / Player2D.hpmax);
+                ENbar.fillAmount = (float)(Player2D.Boost_Gage / Player2D.Boost_Max * 0.6f);
                 if (FocusLine != null)
                     FocusLine.color =
                         new Color(FocusLine.color.r, FocusLine.color.g, FocusLine.color.b,
@@ -49,7 +49,7 @@ public class GagesUI : MonoBehaviour
 
                 // 120ìxÇ©ÇÁ-60ìxÇ‹Ç≈êjÇìÆÇ©Ç∑
                 float angle = Mathf.Lerp(120f, -60f, speedRate);
-                speedB.text = ((Player2D.Speed + Player2D.Boost) * 20).ToString();
+                speedB.text = ((int)((Player2D.Speed + Player2D.Boost) * 20)).ToString();
             }
             else if (Player3D != null)
             {

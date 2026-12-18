@@ -91,7 +91,13 @@ public class PlayerMove_3D : MonoBehaviour
                 rb.linearVelocity = Vector3.zero;
             }
 
+            if (PlayerData.ChangeGravity)
+            {
+                GRAVITY();
+            }
+            IsGravityCTR = PlayerData.ChangeGravityControll;
             PlayerData.Change = false;
+
 
             Debug.Log("座標変更完了！");
             Debug.Log("設定座標：" + PlayerData.ChangePosition);
@@ -374,12 +380,8 @@ public class PlayerMove_3D : MonoBehaviour
         }
         else if (collision.gameObject.tag == "DimentionGate")
         {
-            DimentionChange dimention = collision.GetComponent<DimentionChange>();
-            if (dimention != null)
-            {
-                Debug.Log("モード切替！");
-                SceneManager.LoadScene(dimention.SceneName);
-            }
+            DimentionChange a = collision.GetComponent<DimentionChange>();
+            a.Dimension();
         }
     }
 
