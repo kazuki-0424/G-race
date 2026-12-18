@@ -564,6 +564,14 @@ public class PlayerMove_2D : MonoBehaviour
             Debug.Log("ﾀﾋ");
             hp = 0;
         }
+        else if (other.CompareTag("DimentionGate"))
+        {
+            DimentionChange a = other.GetComponent<DimentionChange>();
+            if (a != null)
+            {
+                a.Dimension();
+            }
+        }
         else if (other.CompareTag("Goal"))
         {
             Goal();
